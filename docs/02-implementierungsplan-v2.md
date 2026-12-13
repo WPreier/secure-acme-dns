@@ -6,9 +6,23 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Implementierungsplan v2 – `secure-acme-dns`
 
-> **Version:** `0.0.2` (Planungsstand) · **Stand:** 13.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
-> **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit allen Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md).  
-> **Leitprinzipien:** (1) ACME-DNS funktioniert zuverlässig · (2) Interner Webhook funktioniert zuverlässig · (3) Maximale Sicherheit & Zukunftssicherheit für PQC & CA-Änderungen · (4) Minimale Bibliotheksabhängigkeiten (0 CGO) · (5) Ausführliche, menschenlesbare Dokumentation.
+> **Version:** `0.0.3` (Planungsstand – Startentscheidungen verbindlich & CRA-Selbstauskunft integriert) · **Stand:** 13.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
+> **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit allen Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) und den am 13.12.2026 beschlossenen Vorgaben.  
+> **Leitprinzipien:** (1) ACME-DNS funktioniert zuverlässig · (2) Interner Webhook funktioniert zuverlässig · (3) Maximale Sicherheit & Zukunftssicherheit für PQC & CA-Änderungen · (4) Minimale Bibliotheksabhängigkeiten (0 CGO) · (5) Ausführliche, menschenlesbare Dokumentation · (6) Eingebaute CRA-Selbstauskunft (Sicherheit, Updatestand, 3rd-Party-Bibliotheken) ab Phase 1.
+
+---
+
+## 0. Verbindliche Startentscheidungen (beschlossen am 13.12.2026)
+
+Die fünf Startentscheidungen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) wurden am 13.12.2026 verbindlich festgelegt und bilden die feste Basis für die Implementierung ab `v0.1.0`:
+
+| # | Bereich | Verbindlicher Beschluss |
+| :-: | :--- | :--- |
+| **1** | **Programmiersprache & Dependencies** | **Go ≥ 1.25**, `CGO_ENABLED=0`, statische reproduzierbare Binaries, genau **1 externe Abhängigkeit** (`golang.org/x/sys`, BSD-3-Clause, 0 transitive Abhängigkeiten). |
+| **2** | **DNS-Betriebsmodus** | **Modus A** (eingebauter minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53) in `v0.1.0`; **Modus B** (RFC 2136 + TSIG ≥ 256 Bit) direkt danach in `v0.2.0` hinter demselben `DnsBackendPort`. |
+| **3** | **Host-Root & Schlüsselwechsel** | Für normale Profile darf der Host-Agent im regulären Erneuerungsfenster einen neuen Endschlüssel generieren; für besonders schützenswerte Profile greift optionales Key-Pinning / manuelle Freigabe (`require_key_approval: true`). |
+| **4** | **Erster Ziel-Verbraucher** | **`nginx` auf Debian 13 / Ubuntu 24.04 LTS**, abgesichert durch einen unabhängigen `secure-acme-guard`-Timer für die nachweisbare Ablaufsperre ab `T`. |
+| **5** | **Betreiber-/Rechtsrolle & CRA** | Zunächst interner Eigenbetrieb / Labor bis `v1.0.0` (parallele NISG-2026- & CRA-Prüfung vor Dritt-/Marktbereitstellung). Unabhängig davon werden alle **CRA-Selbstauskunfts-, SBOM-, VEX- und Update-Nachweisfunktionen von Anfang an („CRA-by-Design“) ab Phase 1 (`v0.1.0`) fest in die Software eingebaut** (siehe Abschnitt 3.5). |
 
 ---
 
@@ -112,6 +126,7 @@ Alle sicherheitskritischen Systemgrenzen liegen hinter klar definierten Interfac
   - `429 Too Many Requests`: Quote/Rate-Limit erreicht (inkl. `Retry-After`).
 - **`GET /v1/orders/{order_id}`:** Liefert bereinigten Status (`accepted`, `ordered`, `txt_published`, `dns_verified`, `finalized`, `activated`, `failed`, `cleanup_pending`) + Vorgangsreferenz + Zeitstempel.
 - **`GET /v1/health`:** Liefert Prozessstatus, `policy_epoch`, Zeitsynchronisationsstatus, Anzahl ausstehender Bereinigungen (keine Secrets/Kundendaten).
+- **`GET /v1/cra-status`:** Liefert die eingebaute CRA-Selbstauskunft zu Sicherheit, Versions-/Updatestand, Support-Zeitraum, 3rd-Party-Bibliotheken und VEX-Status (Details & JSON-Schema siehe Abschnitt 3.5).
 
 ### 3.2 Profil- & CA-Konfiguration (`/etc/secure-acme-dns/profiles.json`)
 
@@ -165,21 +180,112 @@ Alle sicherheitskritischen Systemgrenzen liegen hinter klar definierten Interfac
   - **Klasse `shortlived` (`L < 30 Tage`, z. B. 160 h / 6-Tage-PQC-MTC):** `T−48h` Prüfung 1 → `T−24h` Warnung 1 → `T−12h` Warnung 2 → `T−6h`/`T−3h`/`T−1h` Fehler 1–3 → **`ab T` Sperre**.
 - **Durchsetzung der Sperre ab `T`:** Unabhängiger `secure-acme-guard`-Timer (getrennt vom Agenten) deaktiviert den vHost/Listener-Snippet + Reload, oder optionaler Pure-Go SNI-Gate. DNS-01 und Erneuerung bleiben unberührt.
 
+### 3.5 Eingebaute CRA-Konformitäts- & Sicherheitsauskunft (EU 2024/2847)
+
+Damit die Software bereits ab Phase 1 (**CRA-by-Design**) alle nach dem **EU Cyber Resilience Act (VO (EU) 2024/2847, Anhang I Teil I & II sowie Anhang II)** geforderten Informationen zu **Sicherheit**, **Updatestand / Support-Zeitraum** und **Drittanbieter-Bibliotheken (SBOM & VEX)** aus sich heraus bereitstellen kann, wird das Paket `internal/crainfo` fest in alle Binaries (`secure-acme-issuer`, `secure-acme-agent`, `secure-acme-guard`, `secure-acme-cli`) eingebettet (`go:embed` + Build-Metadaten via `-ldflags`).
+
+#### Abgedeckte CRA-Pflichtangaben direkt aus der laufenden Software
+1. **Sicherheitsstatus & Sicherheitskonfiguration (Anhang I Teil I & Anhang II):**
+   - Aktive Sicherheitsmerkmale (TLS 1.3 + `X25519MLKEM768` aktiv, `CGO_ENABLED=0`, Fail-Closed-Konfigurationsstatus, aktuelle `policy_epoch`, aktive Härtung/Sandboxing).
+   - Verweis auf die Sicherheits- & Meldeinformationen (`SECURITY.md`, verantwortungsvolle Schwachstellenmeldung, Fristenorientierung an CRA Art. 14 / ENISA SRP: 24 h Frühwarnung, 72 h Erstbewertung, 14 Tage Abschlussbericht).
+2. **Versions-, Build- & Updatestand inkl. Support-Zeitraum (Anhang I Teil II & Anhang II):**
+   - Exakte Software-Version (`SemVer`), Git-Commit-Hash, Build-Zeitpunkt, Go-Toolchain-Version, SHA-256-Prüfsumme des Binaries, verbindliches **Support-Ende (`support_until`)** und **Sicherheitsupdate-Ende (`security_updates_until`)**.
+   - **Kein automatisches Phone-Home / keine Telemetrie:** Die Software baut niemals ungefragt Verbindungen zu Update-Servern auf. Der Updatestand wird entweder **offline** durch kryptografische Prüfung gegen ein signiertes `release-manifest.json` + `SHA256SUMS.txt` ermittelt (`secure-acme-cli verify-update`) oder optional explizit durch den Betreiber ausgelöst.
+3. **Drittanbieter-Bibliotheken, SBOM, Lizenzen & VEX (Anhang I Teil II):**
+   - **Eingebettete CycloneDX-≥-1.6-SBOM** (konform zu **BSI TR-03183-2**) direkt im Binary (`go:embed`), inklusive Go-Standardbibliothek/Toolchain und sämtlicher direkter und transitiver Drittanbieter-Bibliotheken (aktuell genau `golang.org/x/sys`) mit PURL, exakter Version, SPDX-Lizenz und SHA-256-Hash.
+   - **Eingebetteter OpenVEX-0.2-Status** (CSAF-/VEX-kompatible Einordnung bekannter Schwachstellen, z. B. `not_affected` mit Begründung) sowie vollständige Lizenz- & `NOTICE`-Ausgabe.
+
+#### Verbindliche CLI- & API-Schnittstellen für CRA-Auskunft
+| Schnittstelle | Zweck & Ausgabe |
+| :--- | :--- |
+| `secure-acme-cli cra-info [--json]` | Menschen- oder maschinenlesbare Gesamtauskunft: Version, Build, Support-Zeitraum, Updatestand, Sicherheitsstatus, Liste aller 3rd-Party-Bibliotheken, VEX-Zusammenfassung & Sicherheitskontakt. |
+| `secure-acme-cli sbom` | Gibt die exakt zum laufenden Binary gehörende, eingebettete **CycloneDX-1.6-JSON-SBOM** auf `stdout` aus. |
+| `secure-acme-cli licenses` | Gibt die vollständige Lizenzübersicht (`Apache-2.0`, `BSD-3-Clause` für `golang.org/x/sys` & Go-Stdlib) inkl. `NOTICE` aus. |
+| `secure-acme-cli vex` | Gibt das eingebettete **OpenVEX-0.2**-Dokument (JSON) aus. |
+| `secure-acme-cli verify-update --manifest <file> --sig <sig>` | Offline-Verifikation eines signierten Release-Manifests (`release-manifest.json` + `SHA256SUMS.txt`) zur Prüfung auf verfügbare Sicherheitsupdates ohne Netzwerkzwang. |
+| `GET /v1/cra-status` | Read-Only-Endpunkt am lokalen Unix-Socket & mTLS-Statusendpunkt mit demselben JSON-Schema (strenge Positivliste: **keine** Secrets, **keine** Domains/Kundendaten, **keine** internen Pfade). |
+
+#### Konkretes JSON-Schema (`secure-acme-cli cra-info --json` & `GET /v1/cra-status`)
+```json
+{
+  "schema_version": 1,
+  "product": {
+    "name": "secure-acme-dns",
+    "component": "secure-acme-issuer",
+    "version": "0.1.0",
+    "git_commit": "0123456789abcdef",
+    "build_time": "2026-12-20T10:00:00Z",
+    "go_toolchain": "go1.25.x",
+    "cgo_enabled": false,
+    "license": "Apache-2.0"
+  },
+  "support": {
+    "support_until": "2028-12-31",
+    "security_updates_until": "2028-12-31",
+    "update_check_mode": "offline_signed_manifest",
+    "last_verified_manifest_version": "0.1.0",
+    "update_available": false,
+    "security_update_available": false
+  },
+  "security": {
+    "mtls_min_version": "TLS1.3",
+    "pqc_kex_group": "X25519MLKEM768",
+    "fail_closed": true,
+    "policy_epoch": 42,
+    "security_policy_ref": "SECURITY.md",
+    "vulnerability_contact": "security@example.invalid"
+  },
+  "third_party_libraries": [
+    {
+      "name": "golang.org/x/sys",
+      "version": "v0.30.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.30.0",
+      "license": "BSD-3-Clause",
+      "sha256": "h1:..."
+    }
+  ],
+  "sbom": {
+    "format": "CycloneDX",
+    "spec_version": "1.6",
+    "profile": "BSI-TR-03183-2",
+    "embedded": true,
+    "sha256": "..."
+  },
+  "vex": {
+    "format": "OpenVEX",
+    "spec_version": "0.2.0",
+    "embedded": true,
+    "known_affected_cves": 0
+  }
+}
+```
+
+#### Begleitende CRA-Pflichtdokumente & Klassen-Hinweis
+- **`SECURITY.md`:** Verbindlicher Meldekanal, PGP-/Kontaktangaben, Bearbeitungs- und Meldefristen (orientiert an CRA Art. 14 / ENISA SRP: 24 h / 72 h / 14 Tage).
+- **`docs/cra-sicherheitshinweise.md` (CRA Anhang II):** Menschenlesbare Benutzer- & Betreiberinformationen (Verantwortlicher/Kontakt, bestimmungsgemäßer Gebrauch, sichere Erstkonfiguration, Support-Zeitraum, Offline-Update-Verifikation, Abruf von SBOM/VEX/Lizenzen, sichere Außerbetriebnahme bei EOL).
+- **`NOTICE` & `sbom/`:** Vollständige Lizenzhinweise (`NOTICE`), erzeugte `sbom/cyclonedx-1.6.json`, `sbom/openvex-0.2.json` und `SHA256SUMS.txt` werden sowohl im Repository/Release als auch in jedem `.deb`-Paket ausgeliefert.
+- **Hinweis zu CRA Anhang III Klasse I:** Da Komponenten zur Zertifikats- und Schlüsselverwaltung bei kommerzieller Marktbereitstellung unter **CRA Anhang III Klasse I Nr. 9** fallen können, wird die technische Dokumentation (Anhang VII) sowie die Open-Source-Steward-Einordnung (Art. 32(5)) in Phase 3/4 sauber vorbereitet.
+
 ---
 
 ## 4. Konkrete Repository-Struktur (für die Implementierung)
 
 ```text
 secure-acme-dns/
-├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.2)
+├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.3)
 ├── CHANGELOG.md                    # Chronologische Versionshistorie
 ├── LICENSE                         # Apache License 2.0
+├── NOTICE                          # Drittanbieter- & Urheberrechtshinweise (CRA/SPDX)
+├── SECURITY.md                     # Schwachstellenmeldung, Sicherheitskontakt & ENISA-SRP-Prozess
 ├── README.md                       # Zentrale Übersicht & Navigations-Index
+├── sbom/                           # Generierte & ins Binary eingebettete CRA-Artefakte
+│   ├── cyclonedx-1.6.json          # Maschinenlesbare SBOM (BSI TR-03183-2)
+│   └── openvex-0.2.json            # Schwachstellen-Statusaussagen (OpenVEX)
 ├── cmd/
 │   ├── secure-acme-issuer/         # Aussteller + eingebauter ACME-DNS-Responder (Modus A)
 │   ├── secure-acme-agent/          # Host-Agent + lokaler Unix-Socket-Webhook
 │   ├── secure-acme-guard/          # Unabhängiger Live-TLS-Prüfer & Ablaufsperre
-│   └── secure-acme-cli/            # Bedien-CLI (status, diff-policy, renew, verify)
+│   └── secure-acme-cli/            # Bedien-CLI (status, diff-policy, renew, verify, cra-info, sbom, licenses, vex, verify-update)
 ├── internal/
 │   ├── ports/                      # Reine Go-Interfaces (CaProvider, DnsBackend, StateStore, Signer)
 │   ├── acme/                       # Minimaler Pure-Go ACME-v2-, ARI- & EAB-Client
@@ -191,48 +297,52 @@ secure-acme-dns/
 │   ├── webhook/                    # Unix-Socket-Server, SO_PEERCRED, striktes JSON-Schema
 │   ├── mtls/                       # TLS 1.3 + X25519MLKEM768 Client/Server + Sperrliste
 │   ├── renewal/                    # ARI-Scheduler + laufzeitadaptive Eskalations-Engine
+│   ├── crainfo/                    # Eingebettete CRA-Selbstauskunft (SBOM, VEX, Lizenzen, Support/Update-Verifikation)
 │   └── logging/                    # Positivlisten-Logger (Datei + Syslog, Zero-Secret-Leakage)
 ├── packaging/
 │   ├── systemd/                    # Gehärtete .service, .socket, .timer Units (DynamicUser, NoNewPrivileges)
-│   └── debian/                     # Reproduzierbares .deb-Packaging
+│   └── debian/                     # Reproduzierbares .deb-Packaging (inkl. SBOM, VEX, NOTICE, SECURITY.md)
 ├── tests/
 │   └── integration/                # Pebble + lokaler DNS-Responder + End-to-End Webhook-Suite
-└── docs/                           # Ausführliche menschenlesbare Dokumentation & Handbücher
+└── docs/                           # Ausführliche menschenlesbare Dokumentation, CRA-Hinweise & Handbücher
 ```
 
 ---
 
 ## 5. Umsetzungsplan in 4 klaren Phasen (mit Abnahmekriterien)
 
-### Phase 1 – Lauffähiger Kern im Labor (`v0.1.0`)
-**Ziel:** Kernziele #1 (ACME-DNS) und #2 (Webhook) funktionieren nachweisbar Ende-zu-Ende gegen **Pebble** im lokalen Labor.
+### Phase 1 – Lauffähiger Kern im Labor + CRA-Grundgerüst (`v0.1.0`)
+**Ziel:** Kernziele #1 (ACME-DNS), #2 (Webhook) und die eingebaute CRA-Selbstauskunft funktionieren nachweisbar Ende-zu-Ende gegen **Pebble** im lokalen Labor.
 1. Go-Modul-Gerüst (`CGO_ENABLED=0`, 1 externe Abhängigkeit `golang.org/x/sys`), `internal/ports`, `internal/logging` (Positivliste).
-2. `internal/dnswire` + `internal/dnsserver` (Modus A: minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53, nur `SOA`/`NS`/`TXT`, RRL, Fuzz-Tests).
-3. `internal/acme` (RFC 8555 `newAccount`, `newOrder`, `dns-01`, `finalize`, `certificate`, `meta.profiles`, EAB-Vorbereitung).
-4. `internal/store` (atomarer WAL-Store, Idempotenz für `order_id`, TXT-Referenzzählung für parallele Apex+Wildcard-Orders).
-5. `internal/webhook` + `internal/mtls` (Unix-Socket + `SO_PEERCRED`, mTLS 1.3 mit `X25519MLKEM768` zum Aussteller, privater Schlüssel bleibt am Host).
-6. **Abnahme `v0.1.0`:** Automatisierter E2E-Test gegen lokales Pebble: Webhook-Aufruf → CSR am Host → mTLS zum Aussteller → TXT im eigenen ACME-DNS-Responder → Pebble validiert DNS-01 → gültiges Zertifikat atomar am Host aktiviert → TXT sauber aufgeräumt.
+2. **`internal/crainfo` (CRA-by-Design ab Tag 1):** Eingebettete Build-/Versions-/Support-Metadaten, `SECURITY.md`, `NOTICE`, erste `sbom/cyclonedx-1.6.json` & `sbom/openvex-0.2.json`, CLI-Befehle `cra-info [--json]`, `sbom`, `licenses`, `vex` sowie Endpunkt `GET /v1/cra-status`.
+3. `internal/dnswire` + `internal/dnsserver` (Modus A: minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53, nur `SOA`/`NS`/`TXT`, RRL, Fuzz-Tests).
+4. `internal/acme` (RFC 8555 `newAccount`, `newOrder`, `dns-01`, `finalize`, `certificate`, `meta.profiles`, EAB-Vorbereitung).
+5. `internal/store` (atomarer WAL-Store, Idempotenz für `order_id`, TXT-Referenzzählung für parallele Apex+Wildcard-Orders).
+6. `internal/webhook` + `internal/mtls` (Unix-Socket + `SO_PEERCRED`, mTLS 1.3 mit `X25519MLKEM768` zum Aussteller, privater Schlüssel bleibt am Host).
+7. **Basis-CI ab Phase 1:** GitHub Actions mit `go test -race`, `govulncheck`, SBOM- & Lizenzprüfung sowie `SHA256SUMS.txt`.
+8. **Abnahme `v0.1.0`:** Automatisierter E2E-Test gegen lokales Pebble (Webhook → CSR am Host → mTLS → TXT im eigenen ACME-DNS-Responder → Pebble validiert DNS-01 → gültiges Zertifikat atomar für `nginx` aktiviert → TXT sauber aufgeräumt) + Nachweis, dass `secure-acme-cli cra-info --json` und `GET /v1/cra-status` vollständige Sicherheits-, Support-, SBOM- und 3rd-Party-Daten ohne Secret-Leakage liefern.
 
-### Phase 2 – Härtung, ARI, Multi-CA, RFC 2136 & Ablaufstufen (`v0.2.0`)
-**Ziel:** Produktionsreife Robustheit, CA-Unabhängigkeit und alle P0-Sicherheitskontrollen.
+### Phase 2 – Härtung, ARI, Multi-CA, RFC 2136, Ablaufstufen & Offline-Update-Prüfung (`v0.2.0`)
+**Ziel:** Produktionsreife Robustheit, CA-Unabhängigkeit, offline verifizierbarer Updatestand und alle P0-Sicherheitskontrollen.
 1. `internal/dnsrfc2136` (Modus B: RFC 2136 + TSIG ≥ 256 Bit) + externe Sichtbarkeitsprüfung vor CA-Bestätigung.
 2. **ARI (RFC 9773)** + `replaces` + laufzeitadaptives Eskalationsmodell (`standard` & `shortlived`) mit steuerbarer Test-Uhr.
-3. `secure-acme-guard` (unabhängige Live-SNI-Prüfung & nachweisbare Sperre ab `T` inkl. Wiederanlauf-Test).
+3. `secure-acme-guard` (unabhängige Live-SNI-Prüfung & nachweisbare Sperre ab `T` für `nginx` inkl. Wiederanlauf-Test).
 4. `diff-policy` (Rechtevergleich vor Profiländerung), `policy_epoch` Anti-Rollback-Prüfung beim Restore & Kontingent-Budgetierung je Domain (Public Suffix).
-5. Multi-CA-Tests (Pebble mit `classic`/`shortlived`, EAB-Simulation, fehlende/geänderte Profile, `429`/`5xx`, verlorene Antworten & Crash-Recovery).
+5. **CRA-Updatestand & Leak-Tests:** `secure-acme-cli verify-update` (kryptografische Offline-Prüfung gegen signiertes `release-manifest.json` ohne Phone-Home) sowie automatisierte Negativtests, dass `/v1/cra-status` und Logs keinerlei Secrets, Domains oder interne Pfade ausgeben.
+6. Multi-CA-Tests (Pebble mit `classic`/`shortlived`, EAB-Simulation, fehlende/geänderte Profile, `429`/`5xx`, verlorene Antworten & Crash-Recovery).
 
-### Phase 3 – PQC-Pilot, Packaging, Security-Audit & Staging (`v0.3.0`)
-**Ziel:** PQC-Vorbereitung verifizieren, reproduzierbare Debian/Ubuntu-Pakete bauen, Security- & Fuzzing-Härtung abschließen.
+### Phase 3 – PQC-Pilot, Packaging, CRA-Anhang-II-Doku, Security-Audit & Staging (`v0.3.0`)
+**Ziel:** PQC-Vorbereitung verifizieren, reproduzierbare Debian/Ubuntu-Pakete inkl. CRA-Artefakten bauen, Security- & Fuzzing-Härtung abschließen.
 1. `SignerPort`-Vorbereitung für `ML-DSA-44`/`65` & `MTC`-Order-Flow (`202` + `Retry-After`) gegen synthetische Test-CA; Nachweis der ausgehandelten TLS-1.3-Gruppe `X25519MLKEM768`.
 2. Gemischte Versionsstände testen (Agent alt ↔ Aussteller neu und umgekehrt).
-3. Gehärtete systemd-Units + reproduzierbare `.deb`-Pakete + CycloneDX-SBOM + `SHA256SUMS.txt` + GitHub Actions CI (`go test -race`, `go test -fuzz`, `govulncheck`, Lizenzprüfung).
-4. Ausführliches **Betriebshandbuch** (Installation, Onboarding, Notfall/Widerruf, Backup/Restore, Fehlercode-Katalog).
+3. Gehärtete systemd-Units + reproduzierbare `.deb`-Pakete (Debian 13 / Ubuntu 24.04 LTS) inkl. eingebundener `cyclonedx-1.6.json`, `openvex-0.2.json`, `NOTICE`, `SECURITY.md` und `SHA256SUMS.txt` + erweiterte CI (`go test -fuzz`, SBOM-Diff-Prüfung, VEX-Aktualitätsprüfung).
+4. Ausführliches **Betriebshandbuch** (Installation, Onboarding, Notfall/Widerruf, Backup/Restore, Fehlercode-Katalog) und vollständige **CRA-Benutzerinformationen** (`docs/cra-sicherheitshinweise.md` nach CRA Anhang II).
 5. **Staging-Pilot** gegen Let’s Encrypt Staging auf dedizierter Testdomain.
 
 ### Phase 4 – Produktionsfreigabe (`v1.0.0`)
 **Ziel:** Kontrollierter Produktivstart nach gesonderter Freigabe.
-1. Rechts- & Betreiber-Checkliste abschließen (DSGVO-Datenregister, NISG-2026-Einstufung, CRA-Rollenklärung, `SECURITY.md` mit vertraulichem Meldekanal).
-2. Unabhängige Zweitprüfung der Freigabekette, signiertes Release-Manifest, schrittweiser Rollout auf echte Profile.
+1. Rechts- & Betreiber-Checkliste abschließen (DSGVO-Datenregister, NISG-2026-Einstufung, abschließende CRA-Konformitätsbewertung inkl. Prüfung auf Anhang III Klasse I Nr. 9 & technische Dokumentation nach Anhang VII bei etwaiger Dritt-/Marktbereitstellung).
+2. Unabhängige Zweitprüfung der Freigabekette, signiertes Release-Manifest (`release-manifest.json` + Signatur + `SHA256SUMS.txt`), schrittweiser Rollout auf echte Profile.
 
 ---
 

@@ -6,7 +6,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Review-Bericht: Bewertung des vorliegenden Plans (`secure-acme-dns`)
 
-> **Stand:** 13.12.2026, Wien (MEZ) · **Repository-Stand:** `main` @ `e445b5c` (Ausgangsplan `0.0.1`) · **Zielversion:** `0.0.2`  
+> **Stand:** 13.12.2026, Wien (MEZ) · **Repository-Stand:** `main` @ `e445b5c` (Ausgangsplan `0.0.1`) · **Zielversion:** `0.0.3` (inkl. CRA-Nachprüfung & bestätigter Startentscheidungen)  
 > **Geprüfte Unterlagen:** [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md), [docs/ki-reviewpaket.md](ki-reviewpaket.md), [README.md](../README.md), [LICENSE](../LICENSE)  
 > **Autoren dieses Berichts:** Wolfgang Preier (Auftraggeber / Entwickler) & Antigravity (KI-Review & Plan-Konsolidierung)  
 > **Hinweis zur Urheberschaft des Ausgangsplans:** In der Anfrage wurde der bestehende Plan als „Grok-Plan“ bezeichnet; in den Dateien selbst (`README.md`, `ki-reviewpaket.md`, `secure-acme-dns.plan.md`) ist als KI-Coautor **GPT-6.3 Astra** eingetragen. Dieser Bericht bewertet sachlich den tatsächlich im Repository vorhandenen Plan.
@@ -115,7 +115,12 @@ Der vorliegende Plan ist auf **Governance-, Compliance- und Sicherheitskonzept-E
 ### Befund #10 (P2 · Formale Ungenauigkeit) – Fehlende Versionierungs- & Änderungsdokumentation
 - **Fundstelle:** Repository-Wurzel.
 - **Problem:** Keine `VERSION`-Datei, kein `CHANGELOG.md`, kein fortlaufendes Aktivitätsprotokoll, und Verwechslung des KI-Coautors (Grok vs. GPT-6.3 Astra). Zudem liegen 4 unversionierte `.zip`-Sicherungskopien im Arbeitsverzeichnis (dürfen nicht in Git eingecheckt werden).
-- **Lösung:** Ab sofort gepflegte [VERSION](../VERSION) (`0.0.2`), [CHANGELOG.md](../CHANGELOG.md) und [docs/03-aktivitaetsprotokoll.md](03-aktivitaetsprotokoll.md).
+- **Lösung:** Ab sofort gepflegte [VERSION](../VERSION) (`0.0.3`), [CHANGELOG.md](../CHANGELOG.md) und [docs/03-aktivitaetsprotokoll.md](03-aktivitaetsprotokoll.md).
+
+### Befund #11 (P0 · CRA-Lücke) – Fehlende eingebaute CRA-Selbstauskunft (Sicherheit, Updatestand & 3rd-Party-Bibliotheken)
+- **Fundstelle:** Ausgangsplan Abschnitt 9 („CRA“) sowie erste Planfassung `0.0.2` (Phasen 3 & 4).
+- **Problem:** Sowohl der Ausgangsplan als auch der erste Entwurf von `0.0.2` behandelten den EU Cyber Resilience Act (**VO (EU) 2024/2847**) lediglich als organisatorische Checkliste bzw. nachgelagerte Build-Artefakte in Phase 3 (`v0.3.0`) und Phase 4 (`v1.0.0`). Die Software selbst lieferte jedoch noch **keine eingebaute, maschinen- und menschenlesbare Selbstauskunft** zu Sicherheitsstatus, aktuellem Versions-/Updatestand, Support-Zeitraum, Drittanbieter-Bibliotheken (CycloneDX-1.6-SBOM / BSI TR-03183-2), Lizenzen (`NOTICE`) und Schwachstellenstatus (OpenVEX 0.2).
+- **Lösung im neuen Plan (`0.0.3`):** Eigener **Abschnitt 3.5** in [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md) und Vorziehen von **CRA-by-Design in Phase 1 (`v0.1.0`)**: Jedes Binary bettet über `internal/crainfo` (`go:embed`) seine eigene CycloneDX-1.6-SBOM, OpenVEX-0.2-Status, Lizenzen, Build-/Support-Daten und Sicherheitsinfos ein, abrufbar über `secure-acme-cli cra-info [--json]`, `sbom`, `licenses`, `vex`, `verify-update` (offline via signiertem Release-Manifest, ohne Phone-Home) sowie `GET /v1/cra-status`.
 
 ---
 
@@ -130,15 +135,15 @@ Der vorliegende Plan ist auf **Governance-, Compliance- und Sicherheitskonzept-E
 
 ---
 
-## 5. Offene Entscheidungen vor Start der Codierung (`v0.1.0`)
+## 5. Beschlossene Startentscheidungen vor Start der Codierung (`v0.1.0`)
 
-Damit die Implementierung ohne Umwege starten kann, empfehlen wir folgende **5 Standard-Entscheidungen** (jederzeit anpassbar):
+Die folgenden **5 Startentscheidungen** wurden am **13.12.2026 verbindlich beschlossen** und in [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md) (Abschnitt 0) verankert:
 
-1. **Programmiersprache:** **Go (≥ 1.25, `CGO_ENABLED=0`, Zero-C-Deps)** wie im Ausgangsplan — extrem schlank, native TLS-1.3-`X25519MLKEM768`-Unterstützung, statische Single-Binaries für Debian/Ubuntu. *(Alternative: Rust, falls eine gemeinsame Toolchain mit anderen Projekten wie CRADiPa gewünscht ist — die Architektur im neuen Plan ist sprachneutral entworfen.)*
-2. **DNS-Betriebsmodus für `v0.1.0`:** **Modus A (eingebauter minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53)** als Erst-Implementierung, **Modus B (RFC 2136 + TSIG)** direkt danach in `v0.2.0` über dasselbe `DnsBackendPort`-Interface.
-3. **Host-Root & Schlüsselwechsel:** Für normale Profile darf der Host-Agent im regulären Erneuerungsfenster selbst einen neuen Schlüssel generieren; für besonders schützenswerte Profile optionales Key-Pinning / manuelle Freigabe (`require_key_approval: true`).
-4. **Erster Ziel-Verbraucher:** **nginx auf Debian 13 / Ubuntu 24.04 LTS** (inkl. getrenntem `secure-acme-guard`-Timer für die Ablaufsperre ab `T`).
-5. **Betreiber-/Rechtsrolle:** Zunächst **interner Eigenbetrieb / Labor** (keine öffentliche Marktbereitstellung bis `v1.0.0`), parallele Prüfung von NISG 2026 & CRA vor Produktiv- oder Drittnutzung.
+1. ✅ **Programmiersprache:** **Go (≥ 1.25, `CGO_ENABLED=0`, genau 1 externe Abhängigkeit `golang.org/x/sys`)** — extrem schlank, native TLS-1.3-`X25519MLKEM768`-Unterstützung, statische Single-Binaries für Debian/Ubuntu.
+2. ✅ **DNS-Betriebsmodus für `v0.1.0`:** **Modus A (eingebauter minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53)** als Erst-Implementierung, **Modus B (RFC 2136 + TSIG ≥ 256 Bit)** direkt danach in `v0.2.0` über dasselbe `DnsBackendPort`-Interface.
+3. ✅ **Host-Root & Schlüsselwechsel:** Für normale Profile darf der Host-Agent im regulären Erneuerungsfenster selbst einen neuen Schlüssel generieren; für besonders schützenswerte Profile optionales Key-Pinning / manuelle Freigabe (`require_key_approval: true`).
+4. ✅ **Erster Ziel-Verbraucher:** **`nginx` auf Debian 13 / Ubuntu 24.04 LTS** (inkl. getrenntem `secure-acme-guard`-Timer für die Ablaufsperre ab `T`).
+5. ✅ **Betreiber-/Rechtsrolle & CRA-by-Design:** Zunächst **interner Eigenbetrieb / Labor** bis `v1.0.0` (parallele Prüfung von NISG 2026 & CRA vor Produktiv- oder Drittnutzung); die **eingebaute CRA-Selbstauskunft** (Sicherheit, Updatestand, Support-Zeitraum, 3rd-Party-Bibliotheken/SBOM/VEX) wird jedoch **bereits ab Phase 1 (`v0.1.0`)** fest in die Software integriert.
 
 ---
 

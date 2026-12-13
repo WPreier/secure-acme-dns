@@ -8,6 +8,17 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## [0.0.3] - 2026-12-13
+
+### Hinzugefügt
+- **Eingebaute CRA-Selbstauskunft (EU 2024/2847) im Plan:** Neuer Abschnitt 3.5 in [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md) für `internal/crainfo` (`go:embed` CycloneDX-1.6-SBOM nach BSI TR-03183-2, OpenVEX 0.2, `NOTICE`/Lizenzen, Support-Zeitraum, Offline-Update-Verifikation `verify-update` ohne Phone-Home, CLI `cra-info`/`sbom`/`licenses`/`vex`, Endpunkt `GET /v1/cra-status` mit JSON-Schema, `SECURITY.md`, CRA-Anhang-II-Hinweise & Hinweis auf Anhang III Klasse I Nr. 9).
+- **Befund #11 (P0 · CRA-Lücke)** in [docs/01-review-bericht-planbewertung.md](docs/01-review-bericht-planbewertung.md).
+
+### Geändert
+- **5 Startentscheidungen verbindlich verankert** in [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md) (Abschnitt 0) und [docs/01-review-bericht-planbewertung.md](docs/01-review-bericht-planbewertung.md) (Abschnitt 5): Go ≥ 1.25 Zero-CGO (1 Abhängigkeit `golang.org/x/sys`), DNS Modus A in `v0.1.0` + Modus B in `v0.2.0`, Host-Schlüsselwechsel-Regel, `nginx` + `secure-acme-guard` auf Debian 13 / Ubuntu 24.04 LTS, Labor-Startrolle mit CRA-by-Design ab Phase 1.
+- **Phase 1 (`v0.1.0`) vorgezogen:** CRA-Selbstauskunft, `SECURITY.md`, SBOM/VEX und Basis-CI starten bereits ab Phase 1 statt erst in Phase 3/4.
+- [VERSION](VERSION) auf `0.0.3` erhöht; [README.md](README.md) und [docs/03-aktivitaetsprotokoll.md](docs/03-aktivitaetsprotokoll.md) aktualisiert.
+
 ## [0.0.2] - 2026-12-13
 
 ### Hinzugefügt

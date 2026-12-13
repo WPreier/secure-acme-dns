@@ -10,6 +10,21 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-13` – Version `0.0.3`: Bestätigte Startentscheidungen & Eingebaute CRA-Selbstauskunft (EU 2024/2847)
+
+- **Auslöser:** Freigabe der 5 Startentscheidungen durch Wolfgang Preier sowie explizite Nachprüfung, ob die Software im Plan bereits für den EU Cyber Resilience Act (CRA) vorbereitet alle vorgeschriebenen Informationen zu Sicherheit, Updatestand und Drittanbieter-Bibliotheken liefert.
+- **Ergebnis der CRA-Nachprüfung:** In `0.0.2` waren CycloneDX-SBOM, `SHA256SUMS.txt` und `SECURITY.md` erst in Phase 3 (`v0.3.0`) bzw. Phase 4 (`v1.0.0`) skizziert, ohne eingebaute Laufzeit-/CLI-Selbstauskunft und ohne Offline-Update-Verifikation oder OpenVEX. Diese Lücke wurde als **Befund #11 (P0 · CRA-Lücke)** dokumentiert und vollständig behoben.
+- **Durchgeführte Änderungen:**
+  1. **[docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md):**
+     - Abschnitt 0 mit den **5 verbindlich beschlossenen Startentscheidungen** ergänzt.
+     - Neuen **Abschnitt 3.5 („Eingebaute CRA-Konformitäts- & Sicherheitsauskunft“)** aufgenommen: Paket `internal/crainfo` mit per `go:embed` eingebetteter CycloneDX-1.6-SBOM (BSI TR-03183-2), OpenVEX-0.2-Status, Lizenzen/`NOTICE`, Build-/Support-Zeitraum, Offline-Update-Verifikation (`verify-update` ohne Phone-Home), CLI-Befehlen (`cra-info [--json]`, `sbom`, `licenses`, `vex`, `verify-update`), Endpunkt `GET /v1/cra-status` (mit konkretem JSON-Schema & Positivlisten-Schutz) sowie CRA-Anhang-II-Dokumentation (`docs/cra-sicherheitshinweise.md`) und Hinweis auf CRA Anhang III Klasse I Nr. 9.
+     - Repository-Struktur (Abschnitt 4) und alle 4 Umsetzungsphasen (Abschnitt 5) aktualisiert — **CRA-by-Design, `SECURITY.md`, SBOM, VEX und Basis-CI starten bereits in Phase 1 (`v0.1.0`)**.
+  2. **[docs/01-review-bericht-planbewertung.md](01-review-bericht-planbewertung.md):** Befund #11 (P0 · CRA-Lücke) ergänzt und die 5 Startentscheidungen als verbindlich beschlossen markiert.
+  3. **Konsistenzprüfung & Versionierung:** Alle Dokumente auf Widerspruchsfreiheit, gültige relative Links und `Apache-2.0`-SPDX-Header geprüft; [VERSION](../VERSION) auf **`0.0.3`** erhöht, [CHANGELOG.md](../CHANGELOG.md) und [README.md](../README.md) aktualisiert.
+  4. **Git-Workflow:** Änderungen auf Branch `docs/cra-readiness-and-plan-v0.0.3` gesichert, sauber in `main` gemerged, als **`v0.0.3`** getaggt und auf GitHub (`WPreier/secure-acme-dns`) gepusht.
+
+---
+
 ## `2026-12-13` – Version `0.0.2`: Plan-Review, Implementierungsplan v2 & Repo-Strukturierung
 
 - **Auslöser:** Auftrag von Wolfgang Preier zur kritischen Prüfung des bestehenden Plans auf Vollständigkeit, Konsistenz, Lücken, Widersprüche und Ungenauigkeiten sowie zur Erstellung eines konsolidierten Implementierungsplans mit Fokus auf funktionierendes ACME-DNS, funktionierenden internen Webhook, maximale Sicherheit (PQC & CA-Zukunft), minimale Bibliotheksabhängigkeiten und ausführliche menschenlesbare Dokumentation.
