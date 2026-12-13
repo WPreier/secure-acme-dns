@@ -8,7 +8,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 > **Stand:** 13.12.2026, Wien (MEZ) · **Repository-Stand:** `main` @ `e445b5c` (Ausgangsplan `0.0.1`) · **Zielversion:** `0.0.3` (inkl. CRA-Nachprüfung & bestätigter Startentscheidungen)  
 > **Geprüfte Unterlagen:** [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md), [docs/ki-reviewpaket.md](ki-reviewpaket.md), [README.md](../README.md), [LICENSE](../LICENSE)  
-> **Autoren dieses Berichts:** Wolfgang Preier (Auftraggeber / Entwickler) & Antigravity (KI-Review & Plan-Konsolidierung)  
+> **Autoren dieses Berichts:** Wolfgang Preier (Auftraggeber / Entwickler) & **Antigravity** (AI Co-Author – KI-Review & Plan-Konsolidierung, kein Maintainer)  
 > **Hinweis zur Urheberschaft des Ausgangsplans:** In der Anfrage wurde der bestehende Plan als „Grok-Plan“ bezeichnet; in den Dateien selbst (`README.md`, `ki-reviewpaket.md`, `secure-acme-dns.plan.md`) ist als KI-Coautor **GPT-6.3 Astra** eingetragen. Dieser Bericht bewertet sachlich den tatsächlich im Repository vorhandenen Plan.
 
 ---

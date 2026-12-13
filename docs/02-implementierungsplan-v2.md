@@ -7,6 +7,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 # Implementierungsplan v2 – `secure-acme-dns`
 
 > **Version:** `0.0.3` (Planungsstand – Startentscheidungen verbindlich & CRA-Selbstauskunft integriert) · **Stand:** 13.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
+> **Autoren:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author – Architektur, CRA-Konzept & Dokumentation, kein Maintainer)  
 > **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit allen Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) und den am 13.12.2026 beschlossenen Vorgaben.  
 > **Leitprinzipien:** (1) ACME-DNS funktioniert zuverlässig · (2) Interner Webhook funktioniert zuverlässig · (3) Maximale Sicherheit & Zukunftssicherheit für PQC & CA-Änderungen · (4) Minimale Bibliotheksabhängigkeiten (0 CGO) · (5) Ausführliche, menschenlesbare Dokumentation · (6) Eingebaute CRA-Selbstauskunft (Sicherheit, Updatestand, 3rd-Party-Bibliotheken) ab Phase 1.
 

@@ -6,6 +6,8 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Changelog
 
+> **Autoren / Pflege:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author, kein Maintainer)
+
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
 ## [0.0.3] - 2026-12-13
