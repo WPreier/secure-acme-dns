@@ -26,7 +26,7 @@
 - Welche DNS-Betreiber können die Rechte serverseitig auf einzelne TXT-Ziele begrenzen? Welche Namen, Wildcards und Verbraucherdienste sollen zum ersten Profil gehören?
 - Welcher TLS-Verbraucher kann eine einzelne Bindung auch bei Ausfall des Agenten sperren? Wer nimmt Sperre und Wiederanlauf ab?
 - Wer betreibt welche Dienste für wen und wer vertreibt die Software? Österreich ist eine Annahme. Bereits bestehende Betreiberpflichten nicht bis zum Pilotbetrieb vertagen.
-- Wer quittiert private Änderungshinweise, vertritt die zuständige Person und gibt unabhängig frei? Welche Ausfallreserve ist nötig? Öffentliche Kontaktdaten erst nach ausdrücklicher Bestätigung aufnehmen.
+- Wer quittiert private Änderungshinweise, vertritt die zuständige Person und gibt unabhängig frei? Welche Ausfallreserve ist nötig?
 
 ## Vorschläge zur Diskussion
 

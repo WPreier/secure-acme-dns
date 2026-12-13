@@ -38,19 +38,30 @@ todos:
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-**Plan-Autoren:** Wolfgang Preier (Entwickler) und GPT‑6.3 Astra (KI-Coautor des Plans, kein Maintainer). Entscheidungen und Freigaben liegen bei Menschen.
-
 **Stand: 13.12.2026, Wien (MEZ).** Kalendertage beziehen sich auf Wien (MEZ/MESZ). Dies ist der verbindliche Plan, keine Implementierung, Betriebsfreigabe oder Zusage von Sicherheit bzw. Rechtskonformität.
 
 **Empfehlung:** Ein Host darf lokal die Erneuerung eines genehmigten Zertifikatsprofils anstoßen. Er darf weder beliebige DNS-Einträge schreiben noch freie Namen bestellen. Der private Zertifikatsschlüssel bleibt auf dem Host. Ein getrennt administrierter **Aussteller** prüft den Auftrag, führt ACME mit Let’s Encrypt aus und darf nur die zugeordneten TXT-Einträge einer Validierungszone verändern. Die öffentliche Zertifizierungsstelle (CA) bleibt Let’s Encrypt; das Projekt betreibt keine eigene öffentliche CA und keinen eigenen DNS-Server.
 
 Die Hosts benötigen weder DNS-Zugangsdaten noch den ACME-Kontoschlüssel. Damit gefährdet ein kompromittierter Host nicht automatisch die übrigen Domains. Der Preis ist ein zusätzlicher, besonders schützenswerter Dienst pro Vertrauensbereich. Die erste Version umfasst genau einen DNS-Adapter, eine Test-CA und einen fest zugeordneten Zertifikatsverbraucher.
 
+## Plan-Autoren und Entwicklerkontakt
+
+**Plan-Autoren:** Wolfgang Preier (Entwickler) und GPT‑6.3 Astra (KI-Coautor des Plans, kein Maintainer). Entscheidungen und Freigaben liegen bei Menschen.
+
+**Öffentlicher Kontakt des Entwicklers für allgemeine Projektfragen:**
+
+- Anschrift: Sportplatzgasse 3, 7441 Pilgersdorf
+- Website: <https://www.ppc.at>
+- E-Mail: <preier@ppc.at>
+- Telefon: +43 664 8585826
+
+Für Sicherheitsmeldungen und Bereitschaft sind getrennte vertrauliche Meldewege vorgesehen.
+
 ## 1. Ausgangslage und Entscheidungen
 
 Bei der Planerstellung lesend bestätigt: sauberer Checkout von `WPreier/secure-acme-dns` auf `main`, lokal und auf [GitHub](https://github.com/WPreier/secure-acme-dns/commit/25d53327ef0615200fe87e722728efe4ecb19a14) derselbe Commit `25d53327ef0615200fe87e722728efe4ecb19a14`. Einzige versionierte Datei zu diesem Zeitpunkt: `README.md`. Sie nennt Let’s Encrypt, DNS-01, lokalen Webhook und Automatisierung. Es gab noch keinen Code, keine Lizenzdatei und keinen Workflow. Die genannte Sicherung wurde bei der Planerstellung weder eingesehen noch verändert oder als wiederherstellbare Betriebsquelle vorausgesetzt.
 
-**Festgelegt:** Apache License, Version 2.0 für die eigenen Projektinhalte einschließlich Dokumentation (Abschnitt 10). Öffentliche Anschrift, Telefon, E-Mail und Website erst nach ausdrücklicher Bestätigung der konkreten Angaben aufnehmen. Die privaten Bereitschaftswege gehören nicht ins Repository.
+**Festgelegt:** Apache License, Version 2.0 für die eigenen Projektinhalte einschließlich Dokumentation (Abschnitt 10). Die privaten Bereitschaftswege gehören nicht ins Repository.
 
 **Vorrangig klären:** Österreich ist eine Arbeitshypothese, keine aus dem Checkout belegte Niederlassung. Wenn der Betreiber schon heute unter das österreichische NISG 2026 fällt, laufen Pflichten unabhängig vom Softwareprojekt. Die anfängliche Registrierung ist laut Bundesamt spätestens **04.01.2027** fällig; siehe Abschnitt 8. Eine Einstufung darf nicht bis zum Pilotbetrieb warten.
 
@@ -340,7 +351,7 @@ Die Lizenzwahl ist entschieden. Maßgeblich ist der vollständige [englische Ori
 
 1. **Erfassen:** Je Pflichtquelle URL, erwartetes Format, zuständige Person, Vertretung, letzten erfolgreichen Abruf, Versionsstand und Prüfsumme des Belegs führen. Nach gesonderter Einrichtung einmal täglich und vor Freigaben lesend über einen vorhandenen Zeitgeber prüfen. Dringende Betreiber- und Herstellerhinweise sowie gemessene Abweichungen sofort auswerten. Quellenzugriff von Offline-CI, Aussteller und Release-Rechten trennen. Nur freigegebene Ziele, begrenzte Antworten und feste Auswertungsregeln. Kein Ausführen fremder Inhalte, Übernehmen neuer Ziele oder automatisches Akzeptieren von Bedingungen.
 2. **Bewerten:** Fachlich relevante Felder vergleichen, nicht das komplette Directory mit seinen Zufallsschlüsseln. Änderungen nach Quelle, Mitteilungskennung und Revision zusammenführen. Eine Terminverschiebung aktualisiert den Vorgang und erfordert neue Bestätigung. Mit Inventar, SBOM und unterstützten Versionen abgleichen. Unklare Folgen bleiben offen. Entwürfe zur Wiedervorlage, wirksame Änderungen mit Frist vor dem frühesten betroffenen Einsatz einplanen.
-3. **Persönlich informieren:** Die intern benannte Person und bei Entwicklungsbedarf auch Wolfgang Preier über einen zuvor bestätigten privaten Kanal erreichen, etwa per direkter E-Mail. Kurznachricht mit Änderung, Auswirkung, Termin, nächster Aktion, Primärquelle und Verweis auf den geschützten Vorgang. Beispiel: „LE stellt `classic` ab 10.02.2027 auf 64 Tage um. Bitte Erneuerung und Reload mit dem 64-Tage-Test bestätigen.“ Keine Kunden- oder Betriebsdetails in der Nachricht. Bei drohendem Ausfall oder Sicherheitsnotfall sofort an die Bereitschaft, ohne Quittung nach 15 min über einen anderen Kanal an die Vertretung. Sonstige relevante Änderungen täglich bündeln; ohne Übernahme binnen eines Arbeitstags die Vertretung einschalten.
+3. **Persönlich informieren:** Die intern benannte Person und bei Entwicklungsbedarf auch den Entwickler über einen zuvor bestätigten privaten Kanal erreichen, etwa per direkter E-Mail. Kurznachricht mit Änderung, Auswirkung, Termin, nächster Aktion, Primärquelle und Verweis auf den geschützten Vorgang. Beispiel: „LE stellt `classic` ab 10.02.2027 auf 64 Tage um. Bitte Erneuerung und Reload mit dem 64-Tage-Test bestätigen.“ Keine Kunden- oder Betriebsdetails in der Nachricht. Bei drohendem Ausfall oder Sicherheitsnotfall sofort an die Bereitschaft, ohne Quittung nach 15 min über einen anderen Kanal an die Vertretung. Sonstige relevante Änderungen täglich bündeln; ohne Übernahme binnen eines Arbeitstags die Vertretung einschalten.
 4. **Verfolgen:** Genau ein privater Vorgang je Änderung mit Quelle und Belegstand, altem und neuem Verhalten, Geltungsbereich, Wirksamkeitsdatum, Priorität, verantwortlicher Person, Vertretung, Frist und Status. Von „neu“ über „übernommen“ und „in Prüfung“ bis „wirksam nachgewiesen“ verfolgen. PR, Testfall, Ergebnis, Paketversion, Rollback und unabhängige Entscheidung verknüpfen. Nichtbetroffenheit mit Begründung und nächstem Prüftermin festhalten. Überfälliges eskalieren. Bei möglichem Vorfall Abschnitt 8 parallel starten.
 5. **Ausfall sichtbar machen:** Abruf-, Format- und Zustellfehler sowie ein nicht speicherbarer Vorgang sind eigene Fehler, niemals „keine Änderung“. Letzten guten Stand behalten. Ein unabhängiges Monitoring erwartet pro Quelle ein Erfolgszeichen auch bei unverändertem Inhalt. Nach spätestens 36 h ohne erfolgreichen Tagesabgleich oder bei fehlendem Erstnachweis alarmiert es die Vertretung; diese prüft über einen zweiten Weg. Ausfall des Prüfprozesses und des Nachrichtenkanals regelmäßig proben.
 6. **Freigeben:** Aus jeder relevanten Änderung einen bereinigten, versionierten Testfall für altes und neues Verhalten ableiten. Offline-CI nach Abschnitt 9, ggf. separat genehmigter Staging-Nachweis, aktualisierte Dokumentation, SBOM, Migrations- und Rückfallweg. Den geprüften Quellenstand und offene Auswirkungen in den signierten Freigabenachweis aufnehmen. Fehlende, ausgefallene oder veraltete Pflichtnachweise, ungeklärte Auswirkungen und ungelöste für den Zielstand wirksame Änderungen sperren die Freigabe. Ein Quellenfehler stoppt weder laufende Erneuerungen noch die lokale Ablaufüberwachung. Kein automatisches Update, Release oder Deployment.
