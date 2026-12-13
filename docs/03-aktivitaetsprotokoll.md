@@ -12,6 +12,16 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-14` – Version `0.0.4`: Zweitprüfung und Implementierungsplan v3
+
+- Ausgangsplan, KI-Reviewpaket, ersten Review und Plan v2 auf `main` bei `a976fe58a92abccd1542d1ecadb01ac70a1c3e94` gegengeprüft.
+- Protokoll- und Rechtsangaben anhand der in den Dokumenten verlinkten RFCs, der CA-Dokumentation, des CRA und der EU-Durchführungsverordnung überprüft.
+- [Zweitprüfung](04-zweitpruefung-plan.md) und [Implementierungsplan v3](05-implementierungsplan-v3.md) ergänzt. Die empfohlenen Abweichungen zur DNS-Prozessgrenze, zur Bibliotheksobergrenze und zur harten Ablaufsperre sind vor Implementierung zu bestätigen.
+- [README](../README.md), [CHANGELOG](../CHANGELOG.md) und [VERSION](../VERSION) angepasst. Dieser Stand enthält Planungsdokumentation. Labor- und Produktionsnachweise stehen in der Roadmap.
+- Zur Nachvollziehbarkeit dient der GitHub-Pull-Request für die Zusammenführung. Für die Drive-Ablage ist eine versionierte Kopie des über GitHub verifizierten Dokumentationsstands vorgesehen.
+
+---
+
 ## `2026-12-14` – Version `0.0.3` (Ergänzung): Einheitliche Co-Author-Ausweisung
 
 - **Auslöser:** Wunsch von Wolfgang Preier, **Antigravity (AI Co-Author)** in allen relevanten Dokumenten sichtbar und einheitlich als Co-Author einzutragen und auf GitHub (`main`) sowie Google Drive zu sichern.

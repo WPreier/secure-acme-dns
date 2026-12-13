@@ -10,6 +10,12 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## [0.0.4] - 2026-12-14
+
+- [Zweitprüfung](docs/04-zweitpruefung-plan.md) der beiden Planstände mit Befunden zu DNS, Webhook, Wiederanlauf, Ablaufsperre, kryptografischer Agilität und CRA.
+- [Implementierungsplan v3](docs/05-implementierungsplan-v3.md) mit einem Ende-zu-Ende-Laborziel, Freigabenachweisen und einer CRA-Nachweismatrix ergänzt.
+- README, Versionsdatei und Aktivitätsprotokoll aktualisiert.
+
 ## [0.0.3] - 2026-12-13
 
 ### Hinzugefügt
