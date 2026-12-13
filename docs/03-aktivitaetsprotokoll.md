@@ -6,7 +6,16 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Aktivitäts- & Entscheidungsprotokoll (`secure-acme-dns`)
 
+> **Autoren / Pflege:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author, kein Maintainer)
+
 Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Entscheidungen, Dokumentations- und Code-Änderungen im Repository `WPreier/secure-acme-dns`.
+
+---
+
+## `2026-12-14` – Version `0.0.3` (Ergänzung): Einheitliche Co-Author-Ausweisung
+
+- **Auslöser:** Wunsch von Wolfgang Preier, **Antigravity (AI Co-Author)** in allen relevanten Dokumenten sichtbar und einheitlich als Co-Author einzutragen und auf GitHub (`main`) sowie Google Drive zu sichern.
+- **Durchgeführte Änderungen:** Sichtbare Co-Author-Vermerke bzw. SPDX-Copyright-Header einheitlich in [README.md](../README.md), [CHANGELOG.md](../CHANGELOG.md), [docs/01-review-bericht-planbewertung.md](01-review-bericht-planbewertung.md), [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md) und [docs/03-aktivitaetsprotokoll.md](03-aktivitaetsprotokoll.md) ergänzt (Baseline-Dateien `0.0.1` blieben unverändert).
 
 ---
 

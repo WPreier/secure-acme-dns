@@ -1,6 +1,9 @@
 # secure-acme-dns
 
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
+-->
 
 > **Version:** [`0.0.3`](VERSION) (Planung, Startentscheidungen & CRA-Konzept abgeschlossen – bereit für Phase 1 `v0.1.0`) · **Lizenz:** [Apache License 2.0](LICENSE)
 
@@ -28,7 +31,7 @@ Noch keine Software-Implementierung; alle Planungs-, Review- und Entscheidungsdo
 - **Entwickler / Projektleitung:** Wolfgang Preier
 - **KI-Coautoren (keine Maintainer; alle Entscheidungen & Freigaben liegen bei Menschen):**
   - Ausgangsplan (`0.0.1`): GPT-6.3 Astra
-  - Review-Bericht, Implementierungsplan v2, CRA-Konzept & Dokumentation (`0.0.2`–`0.0.3`): Antigravity (Google DeepMind AI Assistant)
+  - Review-Bericht, Implementierungsplan v2, CRA-Konzept & Dokumentation (`0.0.2`–`0.0.3`): **Antigravity** (AI Co-Author, Google DeepMind AI Assistant)
 
 ## Lizenz
 
