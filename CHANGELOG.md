@@ -10,6 +10,16 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## [0.0.5] - 2026-12-15
+
+### Hinzugefügt
+- **Strikte JSON-Vertragsabsicherung:** Formale JSON-Schemas (`schemas/`, Draft 2020-12) und Zero-Tolerance-Parser `internal/jsonstrict` (Größen-/Tiefenlimits, `DisallowUnknownFields`, Duplicate-Key-Ablehnung, EOF-Check, exakte Feldformate, Fuzzing) in [docs/05-implementierungsplan-v3.md](docs/05-implementierungsplan-v3.md) und [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md) (Abschnitt 3.1a).
+- **Vollständige CRA-Schnittstellen, -Dokumente & -Siegel (EU 2024/2847):** Erweitert um `GET /v1/cra-sbom`, `GET /v1/cra-vex`, `secure-acme-cli verify-seal`, CRA-Anhang-VII-Dokumentation (`docs/cra-technische-dokumentation.md`), CRA-Anhang-V-EU-Konformitätserklärung (`docs/cra-konformitaetserklaerung.md`), SLSA-Build-Provenance, kryptografische Release-Signaturen (`release-manifest.sig`) und `conformity_seal`/CE-Vorbereitung.
+
+### Geändert
+- **Klare Scope-Schärfung auf Let’s Encrypt:** Ausschließlich **Let’s Encrypt** mit dem aktuell produktiven **ACME-DNS-01**-Protokoll (Staging/Produktion + Pebble im Labor/CI); Multi-CA, EAB und spekulative Zukunfts-Piloten (`ML-DSA`/MTC) aus der aktuellen Roadmap entfernt (werden erst bei Bedarf in der Zukunft eingebaut).
+- [docs/05-implementierungsplan-v3.md](docs/05-implementierungsplan-v3.md), [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md), [docs/01-review-bericht-planbewertung.md](docs/01-review-bericht-planbewertung.md), [docs/03-aktivitaetsprotokoll.md](docs/03-aktivitaetsprotokoll.md), [README.md](README.md) und [VERSION](VERSION) (`0.0.5`) konsistent aktualisiert.
+
 ## [0.0.4] - 2026-12-14
 
 - [Zweitprüfung](docs/04-zweitpruefung-plan.md) der beiden Planstände mit Befunden zu DNS, Webhook, Wiederanlauf, Ablaufsperre, kryptografischer Agilität und CRA.

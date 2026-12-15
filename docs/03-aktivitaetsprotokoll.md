@@ -12,6 +12,20 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-15` – Version `0.0.5`: Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel & strikte JSON-Absicherung
+
+- **Auslöser:** Präzisierung der Projektvorgaben durch Wolfgang Preier: Fokus auf `acme-dns`-Protokoll-DNS-Server + gesicherten Update-Webhook für das aktuell genutzte **Let’s Encrypt ACME-DNS-01**-Protokoll (keine anderen CAs; künftige Änderungen erst in der Zukunft), vollständige Umsetzung aller geforderten **CRA-Schnittstellen, -Dokumente und -Siegel**, sowie strikte **JSON-Absicherung** mit exaktem Vertrag und Format.
+- **Durchgeführte Änderungen:**
+  1. **[docs/05-implementierungsplan-v3.md](05-implementierungsplan-v3.md) & [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md):**
+     - Scope auf **ausschließlich Let’s Encrypt** (`LetsEncryptPort`, Staging/Produktion + Pebble im Labor/CI) geschärft; Multi-CA, EAB und vorgezogene spekulative PQC-Zertifikats-/MTC-Piloten aus der aktuellen Roadmap entfernt.
+     - **Strikte JSON-Absicherung** mit 6 formalen JSON-Schemas (`schemas/`, Draft 2020-12) und Zero-Tolerance-Parser `internal/jsonstrict` (Duplicate-Key-Ablehnung, `DisallowUnknownFields`, EOF-Check, Größen-/Tiefenlimits, exakte Feldformate, Fuzzing) verankert.
+     - **Vollständige CRA-Umsetzung (EU 2024/2847)** abgedeckt: alle CLI-/HTTP-Schnittstellen (`cra-info`, `sbom`, `licenses`, `vex`, `verify-update`, `verify-seal`, `/v1/cra-status`, `/v1/cra-sbom`, `/v1/cra-vex`), alle CRA-Pflichtdokumente (`SECURITY.md`, `NOTICE`, SBOM, OpenVEX, Anhang II, Anhang VII, Anhang V EU-Konformitätserklärung) sowie CRA-Siegel & kryptografische Nachweise (`release-manifest.json` + Signatur, `SHA256SUMS.txt`, SLSA-Provenance, `conformity_seal` / CE-Vorbereitung).
+  2. **[docs/01-review-bericht-planbewertung.md](01-review-bericht-planbewertung.md):** Befund #6 und Abschnitt 5 an die 7 verbindlichen Entscheidungen vom 13.–15.12.2026 angepasst.
+  3. **Versionierung & Navigation:** [VERSION](../VERSION) auf **`0.0.5`** erhöht, [CHANGELOG.md](../CHANGELOG.md) und [README.md](../README.md) aktualisiert; `0.0.4`-Zweitprüfung ([docs/04-zweitpruefung-plan.md](04-zweitpruefung-plan.md)) und Plan v3 sauber mit eingecheckt.
+  4. **Git-Workflow:** Änderungen auf Branch `docs/plan-le-only-cra-strict-json-v0.0.5` gesichert, sauber in `main` gemerged, als **`v0.0.5`** getaggt und auf GitHub (`WPreier/secure-acme-dns`) gepusht.
+
+---
+
 ## `2026-12-14` – Version `0.0.4`: Zweitprüfung und Implementierungsplan v3
 
 - Ausgangsplan, KI-Reviewpaket, ersten Review und Plan v2 auf `main` bei `a976fe58a92abccd1542d1ecadb01ac70a1c3e94` gegengeprüft.

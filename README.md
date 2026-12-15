@@ -5,9 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
 -->
 
-> **Version:** [`0.0.4`](VERSION) (Planungsstand mit Zweitprüfung und Implementierungsplan v3) · **Lizenz:** [Apache License 2.0](LICENSE)
+> **Version:** [`0.0.5`](VERSION) (Planung geschärft: Let’s Encrypt DNS-01, striktes JSON & vollständiges CRA-Paket – bereit für Phase 1 `v0.1.0`) · **Lizenz:** [Apache License 2.0](LICENSE)
 
-Provide a secure and safe way to deliver the **ACME DNS-01** protocol with an **internal secure local webhook** for automatic, crypto-agile and PQC-ready certificate lifecycle management — with minimal dependencies and thorough human-readable documentation.
+Provide a secure and safe **`acme-dns` protocol DNS server** with a **secured update webhook** (strict JSON contract) for the currently active **Let’s Encrypt ACME DNS-01** protocol, including full **EU Cyber Resilience Act (CRA)** interfaces, documents, and cryptographic seals — with minimal dependencies and thorough human-readable documentation.
 
 ---
 
@@ -17,14 +17,14 @@ Noch keine Software-Implementierung; alle Planungs-, Review- und Entscheidungsdo
 
 | Dokument | Zweck & Inhalt |
 | :--- | :--- |
-| **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen. |
-| **[05 – Implementierungsplan v3](docs/05-implementierungsplan-v3.md)** | Empfohlene Arbeitsgrundlage für den ersten Implementierungsauftrag, mit Abnahmekriterien, CRA-Nachweisplan und offenen Architekturentscheidungen. |
-| **[01 – Review-Bericht & Planbewertung](docs/01-review-bericht-planbewertung.md)** | Kritische Prüfung des Ausgangsplans auf Vollständigkeit, Konsistenz, Widersprüche, Lücken und Ungenauigkeiten (11 Befunde inkl. CRA-Nachprüfung + Bewertung der 4 Vorschläge + 5 beschlossene Startentscheidungen). |
-| **[02 – Implementierungsplan v2 (historischer Planungsstand)](docs/02-implementierungsplan-v2.md)** | Konsolidierte Zielarchitektur mit den 5 beschlossenen Startentscheidungen (eingebauter minimaler ACME-DNS-Responder + RFC-2136-Adapter, lokaler Unix-Socket-Webhook, Zero-CGO / 1 Abhängigkeit, PQC & Multi-CA/EAB, **eingebaute CRA-Selbstauskunft zu Sicherheit, Updatestand & 3rd-Party-Bibliotheken ab Phase 1**, konkrete API-/Profil-Schemas & 4-Phasen-Roadmap `v0.1.0` → `v1.0.0`). |
+| **[05 – Implementierungsplan v3 (verbindliche Arbeitsgrundlage `0.0.5`)](docs/05-implementierungsplan-v3.md)** | Aktuelle verbindliche Arbeitsgrundlage für die Umsetzung: `acme-dns`-Protokoll-DNS-Server + gesicherter Update-Webhook, **ausschließlich Let’s Encrypt (aktuelles ACME DNS-01)**, **strikte JSON-Absicherung (`schemas/` + `internal/jsonstrict`)**, **vollständige CRA-Schnittstellen, -Dokumente & -Siegel**, Abnahmekriterien & Meilensteine (`v0.1.0` → `v1.0.0`). |
+| **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen (`0.0.4`). |
+| **[02 – Implementierungsplan v2 (Detail-Referenz für Schemas & Repo-Struktur)](docs/02-implementierungsplan-v2.md)** | Ergänzende Detail-Referenz (Architekturdiagramm, JSON-Beispiele, vollständige Repository-Struktur & 4-Phasen-Detailplan, auf Stand `0.0.5` harmonisiert). |
+| **[01 – Review-Bericht & Planbewertung](docs/01-review-bericht-planbewertung.md)** | Kritische Prüfung des Ausgangsplans (11 Befunde inkl. CRA-Nachprüfung + 7 beschlossene Start- & Scope-Entscheidungen). |
 | **[03 – Aktivitäts- & Entscheidungsprotokoll](docs/03-aktivitaetsprotokoll.md)** | Chronologisches Arbeits- und Änderungsprotokoll aller durchgeführten Prüfungen, Entscheidungen und Releases. |
 | **[Ausgangsplan (Baseline `0.0.1`)](docs/secure-acme-dns.plan.md)** | Ursprünglicher Detailplan (Governance, CA-Laufzeiten, rechtliche Prüfpunkte DSGVO/NISG 2026/CRA, Abnahmematrix). |
 | **[KI-Reviewpaket (Baseline `0.0.1`)](docs/ki-reviewpaket.md)** | Kurzüberblick, offene Diskussionspunkte und ursprünglicher Prüfauftrag zum Ausgangsplan. |
-| **[Changelog](CHANGELOG.md)** & **[VERSION](VERSION)** | SemVer-Versionshistorie (aktuell `0.0.4`). |
+| **[Changelog](CHANGELOG.md)** & **[VERSION](VERSION)** | SemVer-Versionshistorie (aktuell `0.0.5`). |
 
 ---
 
@@ -33,9 +33,8 @@ Noch keine Software-Implementierung; alle Planungs-, Review- und Entscheidungsdo
 - **Entwickler / Projektleitung:** Wolfgang Preier
 - **KI-Coautoren (keine Maintainer; alle Entscheidungen & Freigaben liegen bei Menschen):**
   - Ausgangsplan (`0.0.1`): GPT-6.3 Astra
-  - Review-Bericht, Implementierungsplan v2, CRA-Konzept & Dokumentation (`0.0.2`–`0.0.3`): **Antigravity** (AI Co-Author, Google DeepMind AI Assistant)
-
-  - Zweitprüfung und Implementierungsplan v3 (`0.0.4`): **OpenAI Codex** (KI-Beitrag zur Dokumentation)
+  - Review-Bericht, Implementierungsplan v2, CRA-Vollausbau, JSON-Vertragssicherheit & Plan-Schärfung (`0.0.2`–`0.0.3`, `0.0.5`): **Antigravity** (AI Co-Author, Google DeepMind AI Assistant)
+  - Zweitprüfung und Implementierungsplan v3-Basis (`0.0.4`): **OpenAI Codex** (KI-Beitrag zur Dokumentation)
 
 ## Lizenz
 

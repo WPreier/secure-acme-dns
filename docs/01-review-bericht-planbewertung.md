@@ -6,7 +6,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Review-Bericht: Bewertung des vorliegenden Plans (`secure-acme-dns`)
 
-> **Stand:** 13.12.2026, Wien (MEZ) · **Repository-Stand:** `main` @ `e445b5c` (Ausgangsplan `0.0.1`) · **Zielversion:** `0.0.3` (inkl. CRA-Nachprüfung & bestätigter Startentscheidungen)  
+> **Stand:** 15.12.2026, Wien (MEZ) · **Repository-Stand:** `main` @ `e445b5c` (Ausgangsplan `0.0.1`) · **Zielversion:** `0.0.5` (inkl. CRA-Vollausbau, striktem JSON-Vertrag & Let’s-Encrypt-Fokus)  
 > **Geprüfte Unterlagen:** [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md), [docs/ki-reviewpaket.md](ki-reviewpaket.md), [README.md](../README.md), [LICENSE](../LICENSE)  
 > **Autoren dieses Berichts:** Wolfgang Preier (Auftraggeber / Entwickler) & **Antigravity** (AI Co-Author – KI-Review & Plan-Konsolidierung, kein Maintainer)  
 > **Hinweis zur Urheberschaft des Ausgangsplans:** In der Anfrage wurde der bestehende Plan als „Grok-Plan“ bezeichnet; in den Dateien selbst (`README.md`, `ki-reviewpaket.md`, `secure-acme-dns.plan.md`) ist als KI-Coautor **GPT-6.3 Astra** eingetragen. Dieser Bericht bewertet sachlich den tatsächlich im Repository vorhandenen Plan.
@@ -88,10 +88,10 @@ Der vorliegende Plan ist auf **Governance-, Compliance- und Sicherheitskonzept-E
   - **Klasse Standard (`L ≥ 30 Tage`, z. B. 90/64/45 Tage):** Exakt die bewährten Stufen `T−10d`, `T−5d`, `T−2d`, `T−1d`, `T−18h`, `T−12h`, `T−6h`, `ab T`.
   - **Klasse Kurzzeit / PQC-MTC (`L < 30 Tage`, z. B. 160 h / 6 Tage):** Erneuerung ab `B + L/2` (bzw. ARI), Eskalation bei `T−48h` (Prüfung 1), `T−24h` (Warnung 1), `T−12h` (Warnung 2), `T−6h` / `T−3h` / `T−1h` (Fehler 1–3), `ab T` (Sperre).
 
-### Befund #6 (P1 · Lücke) – Fehlende Multi-CA-Fähigkeit & fehlendes EAB (RFC 8555 §7.3.4)
+### Befund #6 (P1 · Scope-Klärung) – Multi-CA & EAB vs. bewusster Fokus auf Let’s Encrypt
 - **Fundstelle:** Ausgangsplan Abschnitt 5.
-- **Problem:** Der Plan ist faktisch fest auf **Let’s Encrypt** zugeschnitten. Ein Wechsel oder Parallelbetrieb mit **Google Trust Services**, **ZeroSSL**, **Sectigo**, **HARICA** oder einer internen **Smallstep / EJBCA** scheitert am fehlenden **External Account Binding (EAB)** und einer fehlenden `CaProviderPort`-Abstraktion.
-- **Lösung im neuen Plan:** Explizite **`CaProfile`-Konfiguration** mit `directory_url`, `acme_profile`, optionalem `eab_kid`/`eab_hmac_key` (aus systemd-Credential), `require_ari`, `max_order_lifetime` und `custom_trust_roots` (für Staging/Pebble/interne CAs).
+- **Problem:** Der Ausgangsplan ist auf **Let’s Encrypt** zugeschnitten und enthält kein External Account Binding (EAB) für andere CAs.
+- **Entscheidung (15.12.2026):** Projektleitung hat ausdrücklich beschlossen: **Die einzige CA ist Let’s Encrypt** (aktuelles ACME-DNS-01-Protokoll + Pebble im Labor/CI; keine anderen CAs, kein EAB). Künftige CA- oder Protokolländerungen werden erst bei Bedarf in der Zukunft eingebaut. Der neue [Implementierungsplan v2](02-implementierungsplan-v2.md) setzt diesen klaren Fokus über `LetsEncryptPort` ohne unnötigen Multi-CA-Ballast um.
 
 ### Befund #7 (P1 · Lücke) – Fehlende konkrete technische Verträge (API, Schemas, Zustandsautomat)
 - **Fundstelle:** Ausgangsplan Abschnitte 4, 6 & 7.
@@ -135,15 +135,17 @@ Der vorliegende Plan ist auf **Governance-, Compliance- und Sicherheitskonzept-E
 
 ---
 
-## 5. Beschlossene Startentscheidungen vor Start der Codierung (`v0.1.0`)
+## 5. Beschlossene Start- & Scope-Entscheidungen vor Start der Codierung (`v0.1.0`)
 
-Die folgenden **5 Startentscheidungen** wurden am **13.12.2026 verbindlich beschlossen** und in [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md) (Abschnitt 0) verankert:
+Die folgenden **7 verbindlichen Entscheidungen** wurden am **13.12.2026 und 15.12.2026 beschlossen** und in [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md) (Abschnitt 0) verankert:
 
-1. ✅ **Programmiersprache:** **Go (≥ 1.25, `CGO_ENABLED=0`, genau 1 externe Abhängigkeit `golang.org/x/sys`)** — extrem schlank, native TLS-1.3-`X25519MLKEM768`-Unterstützung, statische Single-Binaries für Debian/Ubuntu.
-2. ✅ **DNS-Betriebsmodus für `v0.1.0`:** **Modus A (eingebauter minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53)** als Erst-Implementierung, **Modus B (RFC 2136 + TSIG ≥ 256 Bit)** direkt danach in `v0.2.0` über dasselbe `DnsBackendPort`-Interface.
-3. ✅ **Host-Root & Schlüsselwechsel:** Für normale Profile darf der Host-Agent im regulären Erneuerungsfenster selbst einen neuen Schlüssel generieren; für besonders schützenswerte Profile optionales Key-Pinning / manuelle Freigabe (`require_key_approval: true`).
-4. ✅ **Erster Ziel-Verbraucher:** **`nginx` auf Debian 13 / Ubuntu 24.04 LTS** (inkl. getrenntem `secure-acme-guard`-Timer für die Ablaufsperre ab `T`).
-5. ✅ **Betreiber-/Rechtsrolle & CRA-by-Design:** Zunächst **interner Eigenbetrieb / Labor** bis `v1.0.0` (parallele Prüfung von NISG 2026 & CRA vor Produktiv- oder Drittnutzung); die **eingebaute CRA-Selbstauskunft** (Sicherheit, Updatestand, Support-Zeitraum, 3rd-Party-Bibliotheken/SBOM/VEX) wird jedoch **bereits ab Phase 1 (`v0.1.0`)** fest in die Software integriert.
+1. ✅ **Programmiersprache:** **Go (≥ 1.25, `CGO_ENABLED=0`, genau 1 externe Abhängigkeit `golang.org/x/sys`)** — statische Single-Binaries für Debian/Ubuntu.
+2. ✅ **DNS-Betriebsmodus (`acme-dns`-Protokoll):** **Modus A (eingebauter minimaler autoritativer ACME-DNS-Responder auf UDP/TCP 53)** in `v0.1.0`; optional **Modus B (RFC 2136 + TSIG ≥ 256 Bit)** in `v0.2.0` hinter demselben `DnsBackendPort`.
+3. ✅ **CA-Fokus: Ausschließlich Let’s Encrypt:** Nur das **aktuell produktive Let’s-Encrypt-ACME-DNS-01-Protokoll** (Staging/Produktion + Pebble im Labor/CI). **Keine anderen CAs**, kein EAB.
+4. ✅ **Keine spekulative Zukunftsimplementierung:** Saubere Ports halten den Code erweiterbar; künftige Protokoll-/PQC-Zertifikatsänderungen werden erst dann eingebaut, wenn Let’s Encrypt sie produktiv einführt. Internes mTLS nutzt heute bereits nativ Go-TLS-1.3 + `X25519MLKEM768`.
+5. ✅ **Striktes JSON mit exaktem Vertrag & Format:** Formale JSON-Schemas (Draft 2020-12 in `schemas/`) + Zero-Tolerance-Parser (`internal/jsonstrict`: Größen-/Tiefenlimits, `DisallowUnknownFields`, Duplicate-Key-Ablehnung, EOF-Check, exakte Feldformate, Fuzzing).
+6. ✅ **Host-Root, Ziel-Verbraucher & Sperre:** Regulärer Schlüsselwechsel am Host erlaubt (`require_key_approval: true` optional); erster Ziel-Verbraucher **`nginx` auf Debian 13 / Ubuntu 24.04 LTS** inkl. unabhängigem `secure-acme-guard`-Timer ab `T`.
+7. ✅ **Vollständige CRA-Umsetzung (EU 2024/2847):** Vollständige Implementierung aller geforderten **CRA-Schnittstellen** (CLI + HTTP), **CRA-Dokumente** (`SECURITY.md`, `NOTICE`, CycloneDX-1.6-SBOM, OpenVEX 0.2, Anhang II, Anhang VII, Anhang V) und **CRA-Siegel / kryptografischen Nachweise** (signiertes Release-Manifest, `SHA256SUMS.txt`, SLSA-Provenance, `verify-seal`, CE-Siegel-Vorbereitung).
 
 ---
 
