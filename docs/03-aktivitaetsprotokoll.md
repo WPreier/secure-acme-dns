@@ -12,6 +12,25 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-16` – Erste Laborsoftware `0.0.1` (unveröffentlicht)
+
+- **Auftrag:** Wolfgang Preier hat die Codeerstellung für das erste prüfbare
+  Labor freigegeben. Die Softwareversion liegt in [`LAB_VERSION`](../LAB_VERSION).
+  Der Planstand `0.0.7` und die Meilensteinbezeichnung `v0.1.0` in
+  [Plan v3, Abschnitt 5](05-implementierungsplan-v3.md) bleiben bestehen.
+- **Entscheidung:** Wegwerflabor mit einem festen Profil je Lauf, eigener
+  Test-CA (Pebble), eigenem DNS-Prozess, Unix-Socket, getrenntem Agenten und
+  Aussteller. Unprivilegierte Prozesse unter derselben Labor-UID, kein
+  Eingriff in Systemdienste. Kein Wiederanlauf aus einem alten CA-Backup.
+- **Nachweise:** Auf Ubuntu 24.04.5 und in einem vom Netz getrennten
+  Debian-13.8-Userspace mit gemeinsamem Kernel wurden reale Erstausstellung,
+  Erneuerung, DNS-Bereinigung, TLS-Auslieferung, Rückfall und Wiederanlauf
+  nach unterbrochenem Wechsel für nginx, Apache und SeDat geprüft.
+- **Grenzen:** [Anleitung, Tests und offene Nachweise](06-labor-0.0.1.md).
+  Kein Tag, Paket, Rollout, Produktionszugriff oder Konformitätsnachweis.
+
+---
+
 ## `2026-12-16` – Version `0.0.7`: Ergänzung von `apache`- und `sedat`-Profil für `v0.1.0 – Labor`
 
 - **Auslöser:** Auftrag von Wolfgang Preier, im Meilenstein `v0.1.0 – Labor` neben `nginx` ein **`apache`-Profil** und ein **`sedat`-Profil** (anhand des [WPreier/sedat](https://github.com/WPreier/sedat)-Repositories) zu ergänzen.

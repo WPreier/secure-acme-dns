@@ -5,18 +5,45 @@ SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
 -->
 
-> **Version:** [`0.0.7`](VERSION) (Planung finalisiert: Let’s Encrypt DNS-01, striktes JSON, CRA-Paket inkl. `ppc-sealservice` & Labor-Profile `nginx`/`apache`/`sedat` – bereit für Phase 1 `v0.1.0`) · **Lizenz:** [Apache License 2.0](LICENSE)
+> **Laborsoftware:** [`0.0.1`](LAB_VERSION) · **Planstand:** [`0.0.7`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
 
-Provide a secure and safe **`acme-dns` protocol DNS server** with a **secured update webhook** (strict JSON contract) for the currently active **Let’s Encrypt ACME DNS-01** protocol, including full **EU Cyber Resilience Act (CRA)** interfaces, documents, and cryptographic seals — with minimal dependencies and thorough human-readable documentation.
+Ein lokaler Dienst kann für genau ein freigegebenes Testprofil ein Zertifikat
+anfordern und erneuern. Der Agent erzeugt den Schlüssel auf dem Host. Ein
+getrennter Aussteller erledigt ACME DNS-01 mit einem eigenen DNS-Responder.
+Erst nach einem frischen TLS-Handshake mit **nginx, Apache oder SeDat** gilt
+das neue Zertifikat als aktiviert.
+
+**Nur für isolierte Labore.** Das Programm nutzt ausschließlich lokales
+Pebble und synthetische Namen unter `.test`. Kein Zugriff auf öffentliche
+CAs, keine Änderung installierter Dienste, kein Release. Der Laborstand ist
+keine Produktionsfreigabe und keine CRA-Konformitätserklärung.
+
+## Einstieg
+
+Mit Linux, Go 1.27.5 und Make im Projektverzeichnis:
+
+```sh
+make build
+bin/secure-acme-cli version
+bin/secure-acme-cli cra-info
+CGO_ENABLED=0 go test ./...
+```
+
+Für den ersten vollständigen Durchlauf: [Laboranleitung und Abnahmetest](docs/06-labor-0.0.1.md).
+Sie erklärt die externen Testwerkzeuge, `make integration`, den manuellen
+Auftrag über den Unix-Socket und das Verhalten bei Fehlern. Weitere Hinweise:
+[Sicherheit](SECURITY.md) · [Verträge](schemas/) · [SBOM und VEX](sbom/) · [Fremdlizenzen](NOTICE).
 
 ---
 
 ## Dokumentation & Wegweiser (Alle Dokumente auf einen Blick)
 
-Noch keine Software-Implementierung; alle Planungs-, Review- und Entscheidungsdokumente sind hier zentral verlinkt:
+Die Laboranleitung beschreibt den heutigen Funktionsumfang. Die Pläne enthalten
+auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-Releases.
 
 | Dokument | Zweck & Inhalt |
 | :--- | :--- |
+| **[06 – Laborsoftware 0.0.1](docs/06-labor-0.0.1.md)** | Aufbau, Bedienung, HTTP-Vertrag, Tests, Rückfall und bewusste Grenzen. |
 | **[05 – Implementierungsplan v3 (verbindliche Arbeitsgrundlage `0.0.7`)](docs/05-implementierungsplan-v3.md)** | Aktuelle verbindliche Arbeitsgrundlage für die Umsetzung: `acme-dns`-Protokoll-DNS-Server + gesicherter Update-Webhook, **ausschließlich Let’s Encrypt (aktuelles ACME DNS-01)**, **strikte JSON-Absicherung (`schemas/` + `internal/jsonstrict`)**, **vollständige CRA-Schnittstellen, -Dokumente & -Siegel inkl. [`ppc-sealservice`](https://github.com/WPreier/ppc-sealservice) (`seals.ppc.at`)**, **Labor-Profile für `nginx`, `apache` & [`sedat`](https://github.com/WPreier/sedat)**, Abnahmekriterien & Meilensteine (`v0.1.0` → `v1.0.0`). |
 | **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen (`0.0.4`). |
 | **[02 – Implementierungsplan v2 (Detail-Referenz für Schemas & Repo-Struktur)](docs/02-implementierungsplan-v2.md)** | Ergänzende Detail-Referenz (Architekturdiagramm, JSON-Beispiele, `ppc-sealservice`-API-v1-Integration, Verbraucherprofile `nginx`/`apache`/`sedat`, vollständige Repository-Struktur & 4-Phasen-Detailplan, auf Stand `0.0.7` harmonisiert). |
@@ -24,7 +51,7 @@ Noch keine Software-Implementierung; alle Planungs-, Review- und Entscheidungsdo
 | **[03 – Aktivitäts- & Entscheidungsprotokoll](docs/03-aktivitaetsprotokoll.md)** | Chronologisches Arbeits- und Änderungsprotokoll aller durchgeführten Prüfungen, Entscheidungen und Releases. |
 | **[Ausgangsplan (Baseline `0.0.1`)](docs/secure-acme-dns.plan.md)** | Ursprünglicher Detailplan (Governance, CA-Laufzeiten, rechtliche Prüfpunkte DSGVO/NISG 2026/CRA, Abnahmematrix). |
 | **[KI-Reviewpaket (Baseline `0.0.1`)](docs/ki-reviewpaket.md)** | Kurzüberblick, offene Diskussionspunkte und ursprünglicher Prüfauftrag zum Ausgangsplan. |
-| **[Changelog](CHANGELOG.md)** & **[VERSION](VERSION)** | SemVer-Versionshistorie (aktuell `0.0.7`). |
+| **[Changelog](CHANGELOG.md)** | Softwareversion [0.0.1](LAB_VERSION) und bisherige [Dokumentationsversionen](VERSION). |
 
 ---
 
