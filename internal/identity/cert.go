@@ -78,17 +78,19 @@ func VerifyCSR(der []byte, name string) (*ecdsa.PublicKey, error) {
 }
 
 func VerifyChain(chain []byte, roots *x509.CertPool, pub *ecdsa.PublicKey, name string, now time.Time) (*x509.Certificate, error) {
-	if roots == nil || pub == nil || now.IsZero() {
+	if roots == nil || pub == nil || pub.Curve != elliptic.P384() || now.IsZero() {
 		return nil, ErrCertificate
 	}
 	var leaf *x509.Certificate
+	var supplied []*x509.Certificate
 	intermediates := x509.NewCertPool()
 	for len(bytes.TrimSpace(chain)) > 0 {
 		if !bytes.HasPrefix(bytes.TrimSpace(chain), []byte("-----BEGIN CERTIFICATE-----")) {
 			return nil, ErrCertificate
 		}
 		block, rest := pem.Decode(chain)
-		if block == nil || block.Type != "CERTIFICATE" {
+		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) > 0 || len(supplied) >= 4 ||
+			!bytes.Equal(bytes.TrimSpace(chain[:len(chain)-len(rest)]), bytes.TrimSpace(pem.EncodeToMemory(block))) {
 			return nil, ErrCertificate
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)
@@ -100,6 +102,7 @@ func VerifyChain(chain []byte, roots *x509.CertPool, pub *ecdsa.PublicKey, name 
 		} else {
 			intermediates.AddCert(cert)
 		}
+		supplied = append(supplied, cert)
 		chain = rest
 	}
 	if leaf == nil || leaf.IsCA || !now.Before(leaf.NotAfter) || !pub.Equal(leaf.PublicKey) ||
@@ -107,10 +110,18 @@ func VerifyChain(chain []byte, roots *x509.CertPool, pub *ecdsa.PublicKey, name 
 		len(leaf.UnknownExtKeyUsage) != 0 || (leaf.Subject.CommonName != "" && leaf.Subject.CommonName != name) {
 		return nil, ErrCertificate
 	}
-	if _, err := leaf.Verify(x509.VerifyOptions{
+	paths, err := leaf.Verify(x509.VerifyOptions{
 		Roots: roots, Intermediates: intermediates, DNSName: name, CurrentTime: now,
-	}); err != nil {
+	})
+	// Expect the exact leaf and ordered intermediates, without the root or
+	// unrelated PEM blocks. Building some path through the bag is insufficient.
+	if err != nil || len(paths) != 1 || len(paths[0]) != len(supplied)+1 {
 		return nil, ErrCertificate
+	}
+	for i, cert := range supplied {
+		if !cert.Equal(paths[0][i]) {
+			return nil, ErrCertificate
+		}
 	}
 	return leaf, nil
 }
