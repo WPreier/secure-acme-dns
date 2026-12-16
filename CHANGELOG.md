@@ -10,6 +10,21 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## Laborsoftware 0.0.1 – unveröffentlicht
+
+- Erste lauffähige, rein lokale DNS-01-Ausstellung und manuell ausgelöste
+  Erneuerung mit Pebble, eigenem DNS-Responder und festem Testprofil.
+- Unix-Socket mit UID-Prüfung, strikter JSON-Vertrag, getrennte Prozesse für
+  Agent und Aussteller, mTLS und dauerhaft bestätigte Aufträge pro Versuch.
+- Geprüfte TLS-Aktivierung für nginx, Apache und SeDat mit Rückfall auf die
+  vorherige gültige Generation. Tests mit echten Verbrauchern und simulierten
+  Ausfällen, lokale Lizenz-, SBOM- und VEX-Auskunft.
+- [Laboranleitung inklusive Grenzen](docs/06-labor-0.0.1.md). Kein Release,
+  keine öffentliche CA und keine Änderungen an installierten Diensten.
+
+Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
+Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
+
 ## [0.0.7] - 2026-12-16
 
 ### Hinzugefügt

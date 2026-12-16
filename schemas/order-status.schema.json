@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secure-acme-dns.invalid/schemas/order-status.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "GET /v1/orders/{order_id} – bereinigter Status",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reference": {"$ref": "webhook-renew-request.schema.json#/$defs/id"},
+    "updated_at": {"$ref": "webhook-renew-request.schema.json#/$defs/utc"},
+    "state": {"type": "string"},
+    "error_code": {"type": "string"}
+  },
+  "oneOf": [
+    {
+      "required": ["state", "reference", "updated_at"],
+      "properties": {
+        "state": {
+          "enum": [
+            "accepted", "order_pending", "ordered", "publishing", "txt_published",
+            "dns_verified", "confirming", "finalizing", "cleanup_pending",
+            "outcome_unknown", "finalized", "activated", "failed"
+          ]
+        },
+        "error_code": false
+      }
+    },
+    {
+      "required": ["state", "reference", "updated_at", "error_code"],
+      "properties": {"state": {"const": "activation_failed"}, "error_code": {"const": "ACTIVATION_FAILED"}}
+    },
+    {
+      "required": ["state"],
+      "properties": {"state": {"const": "not_due"}},
+      "maxProperties": 1
+    },
+    {
+      "required": ["error_code"],
+      "properties": {"error_code": {"const": "UNAVAILABLE"}, "updated_at": false, "state": false}
+    },
+    {
+      "required": ["error_code"],
+      "properties": {
+        "error_code": {
+          "enum": [
+            "INVALID_REQUEST", "UNKNOWN_FIELD", "STALE", "DENIED", "NOT_FOUND",
+            "CONFLICT", "TOO_LARGE", "CONTENT_TYPE", "LIMIT", "INTERNAL"
+          ]
+        }
+      },
+      "maxProperties": 1
+    }
+  ]
+}

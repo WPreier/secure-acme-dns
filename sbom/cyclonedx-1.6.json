@@ -1,0 +1,44 @@
+{
+  "$schema": "https://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-16T23:20:38+01:00",
+    "component": {
+      "type": "application",
+      "bom-ref": "secure-acme-dns",
+      "name": "secure-acme-dns",
+      "version": "0.0.1",
+      "description": "Statisch gelinkte Laborprogramme; externe Testprozesse sind nicht enthalten.",
+      "licenses": [{"license": {"id": "Apache-2.0"}}]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "stdlib",
+      "name": "Go standard library",
+      "version": "go1.27.5",
+      "scope": "required",
+      "licenses": [{"license": {"id": "BSD-3-Clause"}}]
+    },
+    {
+      "type": "library",
+      "bom-ref": "sys",
+      "name": "golang.org/x/sys",
+      "version": "v0.51.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.51.0",
+      "scope": "required",
+      "licenses": [{"license": {"id": "BSD-3-Clause"}}],
+      "properties": [
+        {"name": "go:module:sum", "value": "h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s="}
+      ]
+    }
+  ],
+  "dependencies": [
+    {"ref": "secure-acme-dns", "dependsOn": ["stdlib", "sys"]},
+    {"ref": "sys", "dependsOn": ["stdlib"]},
+    {"ref": "stdlib", "dependsOn": []}
+  ]
+}
