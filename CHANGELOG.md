@@ -10,6 +10,15 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## [0.0.6] - 2026-12-16
+
+### Hinzugefügt
+- **Schnittstelle zu `ppc-sealservice` (`https://seals.ppc.at/`, API v1 / `ppc-nachweis/1`):** Nach Prüfung von [WPreier/ppc-sealservice](https://github.com/WPreier/ppc-sealservice) (Stand `0.2.0`) wurde ein entkoppelter Pure-Go-Client `internal/sealclient` (`SealServicePort`, 0 neue Abhängigkeiten) für die kryptografische Versiegelung aller CRA-Dokumente eingeplant (`POST /v1/hashes`, `GET /v1/nachweis/{hash}`, `GET /schluessel/`, HMAC-4-Header-Auth, `seals/*.ppc-nachweis.json`, `schemas/ppc-nachweis.schema.json`, CLI `seal-submit` & offline `verify-seal`, Endpunkt `GET /v1/cra-seals`).
+- **Zirkelabhängigkeits-Schutz:** Explizite Architekturentscheidung, dass `ppc-sealservice`-Versiegelungen strikt entkoppelt (Build/Release/CLI) laufen und niemals im kritischen Pfad der ACME-DNS-01-Zertifikatserneuerung liegen (da `seals.ppc.at` selbst Zertifikate über `secure-acme-dns` beziehen kann).
+
+### Geändert
+- [docs/05-implementierungsplan-v3.md](docs/05-implementierungsplan-v3.md), [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md), [docs/03-aktivitaetsprotokoll.md](docs/03-aktivitaetsprotokoll.md), [README.md](README.md) und [VERSION](VERSION) (`0.0.6`) entsprechend aktualisiert.
+
 ## [0.0.5] - 2026-12-15
 
 ### Hinzugefügt
