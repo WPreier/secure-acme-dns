@@ -118,10 +118,11 @@ func New(ctx context.Context, p policy.Profile, key *ecdsa.PrivateKey, roots *x5
 		Status  string   `json:"status"`
 		Orders  string   `json:"orders"`
 		Contact []string `json:"contact"`
+		Key     jwk      `json:"key"`
 	}
 	res, err := c.post(ctx, c.config.Account, map[string]bool{"termsOfServiceAgreed": true})
 	if err != nil || jsonstrict.Decode(res.body, &account, maxResponse) != nil || account.Status != "valid" ||
-		!link(res.location, "/my-account/") {
+		account.Key != pub || !link(res.location, "/my-account/") {
 		return nil, ErrCA
 	}
 	c.kid = res.location

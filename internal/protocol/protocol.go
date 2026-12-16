@@ -66,6 +66,40 @@ type Result struct {
 	Error     string `json:"error_code,omitempty"`
 }
 
+// Only explicitly allowed status codes and opaque references may cross
+// back to the caller. In particular, never proxy an upstream error string.
+func (r Result) Valid() bool {
+	if r.Reference != "" && !ValidID(r.Reference) {
+		return false
+	}
+	if r.State == "not_due" {
+		return r == (Result{State: "not_due"})
+	}
+	if r.State == "" {
+		if r.Updated != "" {
+			return false
+		}
+		switch r.Error {
+		case "UNAVAILABLE":
+			return true
+		case "INVALID_REQUEST", "UNKNOWN_FIELD", "STALE", "DENIED", "NOT_FOUND", "CONFLICT", "TOO_LARGE", "CONTENT_TYPE", "LIMIT", "INTERNAL":
+			return r.Reference == ""
+		}
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339Nano, r.Updated); err != nil || !utc.MatchString(r.Updated) || r.Reference == "" {
+		return false
+	}
+	switch r.State {
+	case "accepted", "order_pending", "ordered", "publishing", "txt_published", "dns_verified", "confirming",
+		"finalizing", "cleanup_pending", "outcome_unknown", "finalized", "activated", "failed":
+		return r.Error == ""
+	case "activation_failed":
+		return r.Error == "ACTIVATION_FAILED"
+	}
+	return false
+}
+
 type Delivery struct {
 	Result Result `json:"result"`
 	Chain  []byte `json:"chain,omitempty"`

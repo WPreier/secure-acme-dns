@@ -101,7 +101,8 @@ func (r *Remote) call(ctx context.Context, path string, body any) (Delivery, int
 	}
 	defer resp.Body.Close()
 	var out Delivery
-	if !JSONContent(resp.Header) || jsonstrict.Read(resp.Body, &out, 96<<10) != nil {
+	if !JSONContent(resp.Header) || jsonstrict.Read(resp.Body, &out, 96<<10) != nil || !out.Result.Valid() ||
+		(len(out.Chain) > 0 && (method != "GET" || out.Result.State != "finalized")) {
 		return fail, 503
 	}
 	switch resp.StatusCode {
