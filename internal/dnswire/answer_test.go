@@ -17,6 +17,24 @@ func query(host string, typ uint16) []byte {
 	return wire.AppendUint16(b, 1)
 }
 
+func TestTrustADQuery(t *testing.T) {
+	p, _ := policy.Lab("nginx", 1000)
+	values := []string{strings.Repeat("A", 43)}
+	q := query(p.Challenge(), txt)
+	q[3] = 0x20 // AD, as sent by net.Resolver with "options trust-ad"
+	for _, tcp := range []bool{false, true} {
+		got := Answer(q, tcp, p, values, true)
+		// Authoritative CNAME + TXT, RD echoed but neither RA nor AD set.
+		if len(got) < 12 || got[2] != 0x85 || got[3] != 0 || got[7] != 2 {
+			t.Fatalf("unexpected reply to trust-ad query (tcp=%t): %x", tcp, got)
+		}
+	}
+	q[3] |= 0x40 // reserved Z bit is still invalid
+	if Answer(q, false, p, values, true) != nil {
+		t.Fatal("accepted reserved DNS flag")
+	}
+}
+
 func TestAuthoritative(t *testing.T) {
 	p, _ := policy.Lab("nginx", 1000)
 	values := []string{strings.Repeat("A", 43)}

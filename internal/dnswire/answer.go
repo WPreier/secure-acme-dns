@@ -48,7 +48,10 @@ type question struct {
 // compression pointers or echo arbitrary additional records.
 func parse(b []byte) (question, bool) {
 	var q question
-	if len(b) < 17 || len(b) > 4096 || wire.Uint16(b[2:])&^0x0110 != 0 ||
+	// AD in a query signals client support (RFC 6840 §5.7). This
+	// unsigned authority accepts it but never sets AD in an answer.
+	const queryFlags = 0x0100 | 0x0020 | 0x0010 // RD, AD, CD
+	if len(b) < 17 || len(b) > 4096 || wire.Uint16(b[2:])&^queryFlags != 0 ||
 		wire.Uint16(b[4:]) != 1 || wire.Uint32(b[6:]) != 0 || wire.Uint16(b[10:]) > 1 {
 		return q, false
 	}
