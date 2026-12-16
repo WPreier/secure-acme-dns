@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Labor
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Statische Builds, Verträge, Lizenzen und Inventar
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schema"
+          source "$RUNNER_TEMP/schema/bin/activate"
+          python3 -m pip install jsonschema==4.26.0 rfc3339-validator==0.1.4
+          make check
+      - name: Nebenläufigkeit und Eingabegrenzen
+        run: make race fuzz
+      - name: Testwerkzeuge ohne Installation von Systemdiensten vorbereiten
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get update -qq
+          apt-get download nginx apache2-bin libapr1t64 libaprutil1t64
+          for pkg in ./*.deb; do dpkg-deb --extract "$pkg" ./tools; done
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/tools/bin" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
+          cargo +stable install --locked --debug --root "$RUNNER_TEMP/tools" --bin sedat \
+            --git https://github.com/WPreier/sedat --rev d1f7d4190bc8c5aeffc321c7637df0f1b379070f
+      - name: Lokales Pebble, DNS, drei Verbraucher und Rückfall
+        run: |
+          export PATH="$RUNNER_TEMP/tools/bin:$RUNNER_TEMP/tools/usr/sbin:$PATH"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/tools/usr/lib/x86_64-linux-gnu"
+          make integration
+          cd bin && sha256sum -c SHA256SUMS.txt
