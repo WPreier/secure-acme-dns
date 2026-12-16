@@ -6,7 +6,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Implementierungsplan v2 – `secure-acme-dns`
 
-> **Version:** `0.0.5` (Detail-Referenz harmonisiert mit [Implementierungsplan v3](05-implementierungsplan-v3.md) – Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel & strikte JSON-Verträge) · **Stand:** 15.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
+> **Version:** `0.0.6` (Detail-Referenz harmonisiert mit [Implementierungsplan v3](05-implementierungsplan-v3.md) – Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice` & strikte JSON-Verträge) · **Stand:** 16.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
 > **Autoren:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author – Architektur, CRA-Konzept & Dokumentation, kein Maintainer)  
 > **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit den Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) sowie den verbindlichen Projektvorgaben vom 13.12.2026 und 15.12.2026.  
 > **Leitprinzipien:** (1) `acme-dns`-Protokoll-DNS-Server funktioniert zuverlässig · (2) Gesicherter Update-Webhook mit exaktem, gehärtetem JSON-Vertrag · (3) Ausschließlich **Let’s Encrypt** mit dem aktuell produktiven **ACME DNS-01**-Protokoll (künftige CA-/Protokolländerungen erst bei Bedarf in der Zukunft) · (4) Vollständige Umsetzung aller geforderten **CRA-Schnittstellen, -Dokumente und -Siegel (EU 2024/2847)** · (5) Minimale Bibliotheksabhängigkeiten (0 CGO) & ausführliche, menschenlesbare Dokumentation.
@@ -25,7 +25,7 @@ Die folgenden **7 verbindlichen Entscheidungen** grenzen den Umfang klar ab und 
 | **4** | **Keine spekulative Zukunftsimplementierung** | Saubere Go-Interfaces (`Ports`) halten die Architektur erweiterbar, aber **zukünftige Protokoll- oder CA-Änderungen** (z. B. künftige PQC-Zertifikate/`ML-DSA`, MTC) werden **erst in der Zukunft eingebaut**, wenn Let’s Encrypt sie produktiv einsetzt. Im internen mTLS-Kanal wird das heute bereits nativ in Go enthaltene TLS 1.3 + `X25519MLKEM768` genutzt. |
 | **5** | **JSON-Vertragssicherheit** | **Jede** JSON-Schnittstelle (Webhook, Status, Konfiguration, CRA-Auskunft, Release-Manifest) wird über formale **JSON-Schemas (Draft 2020-12)** und einen strikten Zero-Tolerance-Parser (`internal/jsonstrict`) abgesichert (Größenlimit, `DisallowUnknownFields`, Duplicate-Key-Ablehnung, Single-Value/EOF-Prüfung, Tiefenlimit, exakte Feldformate). |
 | **6** | **Host-Root, Verbraucher & Sperre** | Regulärer Endschlüssel-Wechsel am Host im Erneuerungsfenster erlaubt (`require_key_approval: true` optional für sensible Profile). Erster Ziel-Verbraucher: **`nginx` auf Debian 13 / Ubuntu 24.04 LTS** inkl. unabhängigem `secure-acme-guard`-Timer für die nachweisbare Ablaufsperre ab `T`. |
-| **7** | **Vollständige CRA-Umsetzung (EU 2024/2847)** | **Alle** geforderten **CRA-Schnittstellen** (CLI + API), **CRA-Dokumente** (`SECURITY.md`, `NOTICE`, SBOM, OpenVEX, Anhang II, Anhang VII, Anhang V EU-Konformitätserklärung) und **CRA-Siegel / kryptografischen Nachweise** (signiertes Release-Manifest, `SHA256SUMS.txt`, SLSA-Provenance, `verify-seal`, CE-/Konformitätssiegel-Vorbereitung) werden vollständig umgesetzt — Grundgerüst ab Phase 1 (`v0.1.0`). |
+| **7** | **Vollständige CRA-Umsetzung (EU 2024/2847) & `ppc-sealservice`** | **Alle** geforderten **CRA-Schnittstellen** (CLI + API), **CRA-Dokumente** (`SECURITY.md`, `NOTICE`, SBOM, OpenVEX, Anhang II, Anhang VII, Anhang V EU-Konformitätserklärung) und **CRA-Siegel** über den unabhängigen Dienst **[ppc-sealservice](https://github.com/WPreier/ppc-sealservice)** (`https://seals.ppc.at/`, API v1 / `ppc-nachweis/1`, strikt entkoppelt von ACME-Erneuerungen) werden vollständig umgesetzt — Grundgerüst ab Phase 1 (`v0.1.0`). |
 
 ---
 
@@ -143,6 +143,7 @@ Alle ein- und ausgehenden JSON-Nachrichten sowie Konfigurationsdateien unterlieg
    - `schemas/profiles-config.schema.json` (`/etc/secure-acme-dns/profiles.json`)
    - `schemas/cra-status.schema.json` (`GET /v1/cra-status` & `secure-acme-cli cra-info --json`)
    - `schemas/release-manifest.schema.json` (`release-manifest.json` für Offline-Update- & Siegelprüfung)
+   - `schemas/ppc-nachweis.schema.json` (`ppc-nachweis/1` Siegelbeleg von `ppc-sealservice` / `seals.ppc.at`)
 2. **Zero-Tolerance-Laufzeitprüfung (`internal/jsonstrict`):**
    - **Header-Zwang:** Eingehende HTTP-Requests müssen exakt `Content-Type: application/json` (optional `; charset=utf-8`) tragen — sonst `415 Unsupported Media Type`.
    - **Harte Größenlimits (`http.MaxBytesReader`):** Maximal **4 KiB** für Webhook-Requests, maximal **64 KiB** für `profiles.json` — sonst `413 Payload Too Large`.
@@ -221,10 +222,12 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 | `secure-acme-cli licenses` | Anhang I & SPDX | Gibt die vollständige Lizenzübersicht (`Apache-2.0`, `BSD-3-Clause` für `golang.org/x/sys` & Go-Stdlib) inkl. `NOTICE` aus. |
 | `secure-acme-cli vex` | Anhang I Teil II (2) | Gibt das eingebettete **OpenVEX-0.2**-Dokument (JSON) zum Schwachstellenstatus aus. |
 | `secure-acme-cli verify-update --manifest <file> --sig <sig>` | Anhang I Teil II (7) | Kryptografische **Offline-Prüfung** gegen ein signiertes `release-manifest.json` + `SHA256SUMS.txt` (kein automatisches Phone-Home, keine Telemetrie!). |
-| `secure-acme-cli verify-seal --manifest <file> --sig <sig>` | Art. 28–30 & Integrität | Prüft die kryptografische Integritätskette: Binary-SHA-256, eingebettete SBOM- & VEX-Prüfsummen, Release-Signatur, SLSA-Provenance und Konformitätssiegel-Status. |
+| `secure-acme-cli seal-submit --url https://seals.ppc.at ...` | Art. 28–30 & Integrität | Berechnet lokal SHA-256-Hashes der CRA-Dokumente/Artefakte, reicht sie per HMAC-auth (`POST /v1/hashes`) bei `ppc-sealservice` ein und holt den `ppc-nachweis/1`-Beleg (`GET /v1/nachweis/{hash}`, inkl. `425`/`Retry-After`) in `seals/` ab. |
+| `secure-acme-cli verify-seal --seals-dir seals/ --pubkey <file>` | Art. 28–30 & Integrität | Prüft offline (ohne `seals.ppc.at`) Dokument-SHA-256, Merkle-Blatt (`SHA-256(0x00 \|\| mandant \|\| hash)`), RFC-9162-Einschlussbeweis, Ed25519-Checkpoint-Signatur (C2SP `signed-note`), `SHA256SUMS.txt` und Konformitätssiegel-Status. |
 | `GET /v1/cra-status` | Anhang I & II | Read-Only-Endpunkt am lokalen Unix-Socket & mTLS-Statusendpunkt (validiert gegen `schemas/cra-status.schema.json`, Positivliste: keine Secrets/Domains/Pfade). |
 | `GET /v1/cra-sbom` | Anhang I Teil II (1) | Liefert die eingebettete CycloneDX-1.6-SBOM direkt per HTTP (`application/vnd.cyclonedx+json`). |
 | `GET /v1/cra-vex` | Anhang I Teil II (2) | Liefert das eingebettete OpenVEX-0.2-Dokument direkt per HTTP (`application/json`). |
+| `GET /v1/cra-seals` | Art. 28–30 & Integrität | Liefert die abgelegten `ppc-nachweis/1`-Siegelbelege (Hash, Log, Index, Checkpoint-Status, Prüfergebnis) als kanonisches JSON. |
 
 #### B. Konkretes JSON-Schema (`schemas/cra-status.schema.json` · `cra-info --json` & `GET /v1/cra-status`)
 ```json
@@ -287,7 +290,9 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
     "technical_documentation_ref": "docs/cra-technische-dokumentation.md",
     "user_security_instructions_ref": "docs/cra-sicherheitshinweise.md",
     "ce_marking_status": "pre_release_lab",
-    "release_signature_algorithm": "ed25519",
+    "seal_service": "seals.ppc.at",
+    "seal_format": "ppc-nachweis/1",
+    "sealed_documents_count": 8,
     "seal_verified": true
   }
 }
@@ -302,10 +307,14 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 6. **`docs/cra-technische-dokumentation.md` (CRA Anhang VII)** – Vollständige technische Dokumentation inkl. Bedrohungs- & Risikobewertung, Zuordnung zu allen Anforderungen aus Anhang I Teil I & II, Test-/Fuzzing-Nachweisen und Architekturbeschreibung.
 7. **`docs/cra-konformitaetserklaerung.md` (CRA Anhang V / Art. 28)** – Strukturierte EU-Konformitätserklärung (Vorlage ab Phase 3, final gezeichnet erst bei Produktions-/Marktfreigabe `v1.0.0`).
 
-#### D. CRA-Siegel & kryptografische Vertrauensnachweise (Art. 28–30)
-- **Signiertes Release-Manifest (`release-manifest.json` + `release-manifest.sig`) & `SHA256SUMS.txt`:** Jedes Release und `.deb`-Paket wird kryptografisch (Ed25519 / Cosign) signiert und enthält Prüfsummen für Binaries, SBOM, OpenVEX, Schemas und CRA-Dokumente.
-- **Build-Herkunft (SLSA Provenance):** Deterministischer Build (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`) mit GitHub-Actions-Build-Attestation.
-- **CE-Kennzeichnung & Konformitätssiegel (CRA Art. 29 & 30):** Maschinenlesbarer Siegelstatus (`conformity_seal` in `cra-info` / `/v1/cra-status`), lokal prüfbar via `secure-acme-cli verify-seal`. Die formale CE-Kennzeichnung (`ce_marking_status: "ce_declared"`) wird erst nach vollständiger Konformitätsbewertung (inkl. Prüfung auf **CRA Anhang III Klasse I Nr. 9**) in Phase 4 (`v1.0.0`) aktiviert — bis dahin klar als `"pre_release_lab"` gekennzeichnet.
+#### D. CRA-Siegel & Schnittstelle zu `ppc-sealservice` (`https://seals.ppc.at/`, Art. 28–30)
+- **Unabhängigkeit & Entkopplung (keine Zirkelabhängigkeit):** `ppc-sealservice` (`https://github.com/WPreier/ppc-sealservice`, Stand `0.2.0`) ist ein eigenständiger Transparenz-Log- & Siegeldienst, der seinerseits TLS-Zertifikate über `secure-acme-dns` beziehen kann. Die Versiegelung der CRA-Dokumente erfolgt daher **strikt entkoppelt** (bei Build/Release oder per `seal-submit`) und **niemals** im kritischen Pfad der ACME-DNS-01-Zertifikatserneuerung.
+- **Pure-Go-Adapter `internal/sealclient` (`SealServicePort`, 0 neue Abhängigkeiten):**
+  - **Auth:** 4 Pflicht-Header `PPC-Client` (Mandanten-UUID aus `systemd LoadCredential`), `PPC-Zeit` (Unix-Sekunden UTC, ±120 s), `PPC-Nonce` (16–64 Zeichen, einmalig) und `PPC-Signatur` (`HMAC-SHA256` über `METHODE\nPFAD\nPPC-Zeit\nPPC-Nonce\nhex(SHA-256(Rumpf))`).
+  - **Einreichen (`POST /v1/hashes`):** Sendet ausschließlich SHA-256-Hashes aller CRA-Dokumente (`SECURITY.md`, `NOTICE`, `cyclonedx-1.6.json`, `openvex-0.2.json`, Anhang II/VII/V-Dokumente, `SHA256SUMS.txt`, `release-manifest.json`) mit `bezug: "secure-acme-dns-<version>"` (idempotent, 0 Dokumentinhalte verlassen das Haus).
+  - **Nachweis abholen (`GET /v1/nachweis/{hash}`):** Wartet bei `425 Too Early` gemäß `Retry-After`, speichert den Beleg im Format **`ppc-nachweis/1`** unter `seals/<artefakt>.ppc-nachweis.json` (inkl. RFC-9162-Einschlussbeweis `einschluss`, C2SP-`signed-note`-Checkpoint mit Ed25519 + ML-DSA-65 sowie künftiger Felder `siegel`, `zeitstempel` (eIDAS) und `anker` (Rekor/OpenTimestamps)).
+  - **Offline-Prüfung (`secure-acme-cli verify-seal`):** Verifiziert unabhängig von `seals.ppc.at` den Dokument-Hash, das Merkle-Blatt `SHA-256(0x00 || mandant || hash)`, den RFC-9162-Einschlussbeweis gegen die Checkpoint-Wurzel und die Ed25519-Checkpoint-Signatur gegen den lokal gepinnten öffentlichen Schlüssel (`GET /schluessel/`).
+- **Build-Herkunft & CE-Kennzeichnung (Art. 29–30):** Deterministischer Build (`CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`) mit `SHA256SUMS.txt` und SLSA-Build-Provenance. Die formale CE-Kennzeichnung (`ce_marking_status: "ce_declared"`) wird erst nach vollständiger Konformitätsbewertung (inkl. **CRA Anhang III Klasse I Nr. 9**) in Phase 4 (`v1.0.0`) aktiviert — bis dahin klar als `"pre_release_lab"` ausgewiesen.
 
 ---
 
@@ -313,7 +322,7 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 
 ```text
 secure-acme-dns/
-├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.5)
+├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.6)
 ├── CHANGELOG.md                    # Chronologische Versionshistorie
 ├── LICENSE                         # Apache License 2.0
 ├── NOTICE                          # Drittanbieter- & Urheberrechtshinweise (CRA/SPDX)
@@ -325,17 +334,19 @@ secure-acme-dns/
 │   ├── order-status.schema.json
 │   ├── profiles-config.schema.json
 │   ├── cra-status.schema.json
-│   └── release-manifest.schema.json
+│   ├── release-manifest.schema.json
+│   └── ppc-nachweis.schema.json
 ├── sbom/                           # Generierte & ins Binary eingebettete CRA-Artefakte
 │   ├── cyclonedx-1.6.json          # Maschinenlesbare SBOM (BSI TR-03183-2)
 │   └── openvex-0.2.json            # Schwachstellen-Statusaussagen (OpenVEX)
+├── seals/                          # Abgelegte ppc-nachweis/1-Siegelbelege von seals.ppc.at
 ├── cmd/
 │   ├── secure-acme-issuer/         # Aussteller + eingebauter ACME-DNS-Responder (Modus A)
 │   ├── secure-acme-agent/          # Host-Agent + lokaler Unix-Socket-Webhook
 │   ├── secure-acme-guard/          # Unabhängiger Live-TLS-Prüfer & Ablaufsperre
-│   └── secure-acme-cli/            # Bedien-CLI (status, diff-policy, renew, verify, cra-info, sbom, licenses, vex, verify-update, verify-seal)
+│   └── secure-acme-cli/            # Bedien-CLI (status, diff-policy, renew, verify, cra-info, sbom, licenses, vex, verify-update, seal-submit, verify-seal)
 ├── internal/
-│   ├── ports/                      # Reine Go-Interfaces (LetsEncrypt, DnsBackend, StateStore, Signer)
+│   ├── ports/                      # Reine Go-Interfaces (LetsEncrypt, DnsBackend, StateStore, Signer, SealService)
 │   ├── jsonstrict/                 # Zero-Tolerance JSON-Vertragsparser (Duplicate-Key, EOF, Limits, Schema-Regeln)
 │   ├── acme/                       # Minimaler Pure-Go Let's-Encrypt-Client (RFC 8555 DNS-01 + ARI RFC 9773)
 │   ├── dnswire/                    # Minimaler Pure-Go DNS-Wireformat-Encoder/Decoder & TSIG
@@ -346,6 +357,7 @@ secure-acme-dns/
 │   ├── webhook/                    # Unix-Socket-Server, SO_PEERCRED, strikter JSON-Vertrag
 │   ├── mtls/                       # TLS 1.3 + X25519MLKEM768 Client/Server + Sperrliste
 │   ├── renewal/                    # ARI-Scheduler + laufzeitadaptive Eskalations-Engine
+│   ├── sealclient/                 # Pure-Go Client & Offline-Prüfer für ppc-sealservice (API v1, ppc-nachweis/1)
 │   ├── crainfo/                    # Eingebettete CRA-Schnittstellen, SBOM/VEX, Offline-Update- & Siegelprüfung
 │   └── logging/                    # Positivlisten-Logger (Datei + Syslog, Zero-Secret-Leakage)
 ├── packaging/
@@ -378,7 +390,7 @@ secure-acme-dns/
 2. **Let’s Encrypt ARI (RFC 9773)** + `replaces` + laufzeitadaptives Eskalationsmodell (`standard` & `shortlived`) mit steuerbarer Test-Uhr.
 3. `secure-acme-guard` (unabhängige Live-SNI-Prüfung & nachweisbare Sperre ab `T` für `nginx` inkl. Wiederanlauf-Test).
 4. `diff-policy` (Rechtevergleich vor Profiländerung), `policy_epoch` Anti-Rollback-Prüfung beim Restore & Kontingent-Budgetierung je Domain (Public Suffix).
-5. **CRA-Update- & Siegelprüfung:** `secure-acme-cli verify-update` und `secure-acme-cli verify-seal` (kryptografische Offline-Prüfung gegen signiertes `release-manifest.json` + `SHA256SUMS.txt` ohne Phone-Home) sowie Negativtests, dass CRA-Endpunkte und Logs keinerlei Secrets, Domains oder interne Pfade ausgeben und fehlerhaftes JSON (unbekannte/doppelte Felder, Trailing-Daten, Übergröße) hart abgewiesen wird.
+5. **CRA-Siegel (`ppc-sealservice`) & Update-Prüfung:** `internal/sealclient` (`SealServicePort` für `seals.ppc.at` API v1: HMAC-Auth, `POST /v1/hashes`, `GET /v1/nachweis/{hash}` mit `425`/`Retry-After`), `secure-acme-cli seal-submit`, `verify-seal` (offline RFC-9162-Merkle- & Ed25519-Checkpoint-Prüfung), `verify-update` sowie Nachweis, dass ein Ausfall von `seals.ppc.at` die ACME-Erneuerung niemals blockiert und CRA-Endpunkte/Logs keinerlei Secrets, Domains oder interne Pfade ausgeben.
 6. Fehler- & Ausfalltests gegen Pebble (`429`/`5xx`, verlorene Antworten, Crash-Recovery, ungültige Challenge-Antworten).
 
 ### Phase 3 – Packaging, vollständige CRA-Dokumente & -Siegel, Security-Audit & Let’s Encrypt Staging (`v0.3.0`)

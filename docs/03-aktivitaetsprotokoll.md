@@ -12,6 +12,19 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-16` – Version `0.0.6`: Schnittstelle zu `ppc-sealservice` (`seals.ppc.at`) für CRA-Dokumentensiegel
+
+- **Auslöser:** Auftrag von Wolfgang Preier zur Prüfung des unabhängigen Repositories [WPreier/ppc-sealservice](https://github.com/WPreier/ppc-sealservice) und Einplanung einer Schnittstelle für die versiegelten CRA-Dokumente.
+- **Prüfergebnis (`ppc-sealservice` Stand `0.2.0`):** Öffentlicher Transparenz-Log- & Siegeldienst (`https://seals.ppc.at/`, Apache-2.0) mit API v1: HMAC-SHA256-Authentifizierung über 4 Header (`PPC-Client`, `PPC-Zeit`, `PPC-Nonce`, `PPC-Signatur`), reine Hash-Einreichung (`POST /v1/hashes`, 1–1000 SHA-256-Hashes, idempotent), Nachweis-Abruf (`GET /v1/nachweis/{hash}`, Format `ppc-nachweis/1` mit RFC-9162-Merkle-Einschlussbeweis und C2SP-`signed-note`-Checkpoint Ed25519 + ML-DSA-65, künftig inkl. eIDAS-Zeitstempel/WORM/Anker) sowie öffentliche Prüfschlüssel unter `GET /schluessel/`.
+- **Durchgeführte Planungsänderungen:**
+  1. **[docs/05-implementierungsplan-v3.md](05-implementierungsplan-v3.md) & [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md):**
+     - `SealServicePort` + Pure-Go-Adapter `internal/sealclient` (0 neue Abhängigkeiten), Schema `schemas/ppc-nachweis.schema.json`, Ablage `seals/`, CLI-Befehle `seal-submit` & offline `verify-seal` (RFC-9162-Merkle- & Ed25519-Checkpoint-Prüfung ohne Netzwerkzugriff) sowie `GET /v1/cra-seals` ergänzt.
+     - **Zirkelabhängigkeits-Schutz verankert:** Da `secure-acme-dns` selbst Zertifikate für `seals.ppc.at` ausstellen kann, ist die CRA-Versiegelung strikt von der ACME-DNS-01-Zertifikatserneuerung entkoppelt.
+  2. **Versionierung & Navigation:** [VERSION](../VERSION) auf **`0.0.6`** erhöht, [CHANGELOG.md](../CHANGELOG.md) und [README.md](../README.md) aktualisiert.
+  3. **Git-Workflow:** Änderungen auf Branch `docs/ppc-sealservice-integration-v0.0.6` gesichert, in `main` gemerged, als **`v0.0.6`** getaggt, auf GitHub gepusht und über Google Drive (`Meine Ablage\secure-acme-dns`) synchronisiert.
+
+---
+
 ## `2026-12-15` – Version `0.0.5`: Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel & strikte JSON-Absicherung
 
 - **Auslöser:** Präzisierung der Projektvorgaben durch Wolfgang Preier: Fokus auf `acme-dns`-Protokoll-DNS-Server + gesicherten Update-Webhook für das aktuell genutzte **Let’s Encrypt ACME-DNS-01**-Protokoll (keine anderen CAs; künftige Änderungen erst in der Zukunft), vollständige Umsetzung aller geforderten **CRA-Schnittstellen, -Dokumente und -Siegel**, sowie strikte **JSON-Absicherung** mit exaktem Vertrag und Format.
