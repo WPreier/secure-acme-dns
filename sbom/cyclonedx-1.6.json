@@ -4,12 +4,12 @@
   "specVersion": "1.6",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-16T23:20:38+01:00",
+    "timestamp": "2026-12-17T00:19:28+01:00",
     "component": {
       "type": "application",
       "bom-ref": "secure-acme-dns",
       "name": "secure-acme-dns",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "description": "Statisch gelinkte Laborprogramme; externe Testprozesse sind nicht enthalten.",
       "licenses": [{"license": {"id": "Apache-2.0"}}]
     }
