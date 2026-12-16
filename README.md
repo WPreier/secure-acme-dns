@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
 -->
 
-> **Laborsoftware:** [`0.0.1`](LAB_VERSION) · **Planstand:** [`0.0.7`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Laborsoftware:** [`0.0.2`](LAB_VERSION) · **Planstand:** [`0.0.7`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein lokaler Dienst kann für genau ein freigegebenes Testprofil ein Zertifikat
 anfordern und erneuern. Der Agent erzeugt den Schlüssel auf dem Host. Ein
@@ -19,6 +19,10 @@ CAs, keine Änderung installierter Dienste, kein Release. Der Laborstand ist
 keine Produktionsfreigabe und keine CRA-Konformitätserklärung.
 
 ## Einstieg
+
+**Debian 13 (Trixie):** [Komplettes Labor einrichten und prüfen](docs/07-installation-debian-13.md).
+Der Git-Tag `v0.0.2` gehört zur früheren Planung. Für die Laborsoftware den
+geprüften Commit und `LAB_VERSION` verwenden.
 
 Mit Linux, Go 1.27.5 und Make im Projektverzeichnis:
 
@@ -43,7 +47,8 @@ auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-R
 
 | Dokument | Zweck & Inhalt |
 | :--- | :--- |
-| **[06 – Laborsoftware 0.0.1](docs/06-labor-0.0.1.md)** | Aufbau, Bedienung, HTTP-Vertrag, Tests, Rückfall und bewusste Grenzen. |
+| **[07 – Installation auf Debian 13](docs/07-installation-debian-13.md)** | Werkzeuge, unprivilegiertes Dienstkonto, isolierter systemd-Versuch, Prüfung aller drei Profile und Deinstallation. |
+| **[06 – Laborbetrieb](docs/06-labor-0.0.1.md)** | Aufbau, Bedienung, HTTP-Vertrag, Tests, Rückfall und bewusste Grenzen von 0.0.1 und 0.0.2. |
 | **[05 – Implementierungsplan v3 (verbindliche Arbeitsgrundlage `0.0.7`)](docs/05-implementierungsplan-v3.md)** | Aktuelle verbindliche Arbeitsgrundlage für die Umsetzung: `acme-dns`-Protokoll-DNS-Server + gesicherter Update-Webhook, **ausschließlich Let’s Encrypt (aktuelles ACME DNS-01)**, **strikte JSON-Absicherung (`schemas/` + `internal/jsonstrict`)**, **vollständige CRA-Schnittstellen, -Dokumente & -Siegel inkl. [`ppc-sealservice`](https://github.com/WPreier/ppc-sealservice) (`seals.ppc.at`)**, **Labor-Profile für `nginx`, `apache` & [`sedat`](https://github.com/WPreier/sedat)**, Abnahmekriterien & Meilensteine (`v0.1.0` → `v1.0.0`). |
 | **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen (`0.0.4`). |
 | **[02 – Implementierungsplan v2 (Detail-Referenz für Schemas & Repo-Struktur)](docs/02-implementierungsplan-v2.md)** | Ergänzende Detail-Referenz (Architekturdiagramm, JSON-Beispiele, `ppc-sealservice`-API-v1-Integration, Verbraucherprofile `nginx`/`apache`/`sedat`, vollständige Repository-Struktur & 4-Phasen-Detailplan, auf Stand `0.0.7` harmonisiert). |
@@ -51,7 +56,7 @@ auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-R
 | **[03 – Aktivitäts- & Entscheidungsprotokoll](docs/03-aktivitaetsprotokoll.md)** | Chronologisches Arbeits- und Änderungsprotokoll aller durchgeführten Prüfungen, Entscheidungen und Releases. |
 | **[Ausgangsplan (Baseline `0.0.1`)](docs/secure-acme-dns.plan.md)** | Ursprünglicher Detailplan (Governance, CA-Laufzeiten, rechtliche Prüfpunkte DSGVO/NISG 2026/CRA, Abnahmematrix). |
 | **[KI-Reviewpaket (Baseline `0.0.1`)](docs/ki-reviewpaket.md)** | Kurzüberblick, offene Diskussionspunkte und ursprünglicher Prüfauftrag zum Ausgangsplan. |
-| **[Changelog](CHANGELOG.md)** | Softwareversion [0.0.1](LAB_VERSION) und bisherige [Dokumentationsversionen](VERSION). |
+| **[Changelog](CHANGELOG.md)** | Softwareversion [0.0.2](LAB_VERSION) und bisherige [Dokumentationsversionen](VERSION). |
 
 ---
 

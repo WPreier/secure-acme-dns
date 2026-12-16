@@ -10,6 +10,17 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## Laborsoftware 0.0.2 – unveröffentlicht
+
+- [Debian-13-Anleitung](docs/07-installation-debian-13.md) für Aufbau,
+  netzisolierte Tests, manuell gestartete systemd-Versuche mit nginx,
+  Apache und SeDat sowie Rückbau.
+- Softwarekennung in `LAB_VERSION`, CRA-Schema, CycloneDX und OpenVEX
+  abgeglichen. Die Tests prüfen auch die Dokument-ID des VEX und weisen
+  eine abweichende Produktversion zurück.
+- Unveränderter Laborablauf und unveränderte Abhängigkeiten. Der Planstand
+  bleibt `0.0.7`; der bestehende Tag `v0.0.2` gehört zur Planung.
+
 ## Laborsoftware 0.0.1 – unveröffentlicht
 
 - Erste lauffähige, rein lokale DNS-01-Ausstellung und manuell ausgelöste
