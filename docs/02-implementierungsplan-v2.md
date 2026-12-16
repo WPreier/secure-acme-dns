@@ -6,7 +6,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Implementierungsplan v2 – `secure-acme-dns`
 
-> **Version:** `0.0.6` (Detail-Referenz harmonisiert mit [Implementierungsplan v3](05-implementierungsplan-v3.md) – Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice` & strikte JSON-Verträge) · **Stand:** 16.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
+> **Version:** `0.0.7` (Detail-Referenz harmonisiert mit [Implementierungsplan v3](05-implementierungsplan-v3.md) – Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice`, strikte JSON-Verträge & Verbraucherprofile `nginx`/`apache`/`sedat`) · **Stand:** 16.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
 > **Autoren:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author – Architektur, CRA-Konzept & Dokumentation, kein Maintainer)  
 > **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit den Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) sowie den verbindlichen Projektvorgaben vom 13.12.2026 und 15.12.2026.  
 > **Leitprinzipien:** (1) `acme-dns`-Protokoll-DNS-Server funktioniert zuverlässig · (2) Gesicherter Update-Webhook mit exaktem, gehärtetem JSON-Vertrag · (3) Ausschließlich **Let’s Encrypt** mit dem aktuell produktiven **ACME DNS-01**-Protokoll (künftige CA-/Protokolländerungen erst bei Bedarf in der Zukunft) · (4) Vollständige Umsetzung aller geforderten **CRA-Schnittstellen, -Dokumente und -Siegel (EU 2024/2847)** · (5) Minimale Bibliotheksabhängigkeiten (0 CGO) & ausführliche, menschenlesbare Dokumentation.
@@ -24,7 +24,7 @@ Die folgenden **7 verbindlichen Entscheidungen** grenzen den Umfang klar ab und 
 | **3** | **CA-Fokus: Nur Let’s Encrypt** | **Ausschließlich Let’s Encrypt** (`acme-staging-v02.api.letsencrypt.org` & `acme-v02.api.letsencrypt.org`, im lokalen Labor/CI das offizielle LE-Testsystem **Pebble**) mit dem **aktuell genutzten Let’s-Encrypt-ACME-DNS-01-Protokoll** (RFC 8555 + ARI RFC 9773). **Keine anderen CAs**, kein EAB. |
 | **4** | **Keine spekulative Zukunftsimplementierung** | Saubere Go-Interfaces (`Ports`) halten die Architektur erweiterbar, aber **zukünftige Protokoll- oder CA-Änderungen** (z. B. künftige PQC-Zertifikate/`ML-DSA`, MTC) werden **erst in der Zukunft eingebaut**, wenn Let’s Encrypt sie produktiv einsetzt. Im internen mTLS-Kanal wird das heute bereits nativ in Go enthaltene TLS 1.3 + `X25519MLKEM768` genutzt. |
 | **5** | **JSON-Vertragssicherheit** | **Jede** JSON-Schnittstelle (Webhook, Status, Konfiguration, CRA-Auskunft, Release-Manifest) wird über formale **JSON-Schemas (Draft 2020-12)** und einen strikten Zero-Tolerance-Parser (`internal/jsonstrict`) abgesichert (Größenlimit, `DisallowUnknownFields`, Duplicate-Key-Ablehnung, Single-Value/EOF-Prüfung, Tiefenlimit, exakte Feldformate). |
-| **6** | **Host-Root, Verbraucher & Sperre** | Regulärer Endschlüssel-Wechsel am Host im Erneuerungsfenster erlaubt (`require_key_approval: true` optional für sensible Profile). Erster Ziel-Verbraucher: **`nginx` auf Debian 13 / Ubuntu 24.04 LTS** inkl. unabhängigem `secure-acme-guard`-Timer für die nachweisbare Ablaufsperre ab `T`. |
+| **6** | **Host-Root, Verbraucher & Sperre** | Regulärer Endschlüssel-Wechsel am Host im Erneuerungsfenster erlaubt (`require_key_approval: true` optional für sensible Profile). Ziel-Verbraucher ab `v0.1.0 – Labor`: **`nginx`**, **`apache` (`apache2`)** und **[`sedat`](https://github.com/WPreier/sedat)** (inkl. inode-erhaltendem Zertifikats-Update für SeDats Landlock-Sandbox & Reload via Admin-Socket/`SIGHUP`) auf Debian 13 / Ubuntu 24.04 LTS, abgesichert durch den unabhängigen `secure-acme-guard`-Timer ab `T`. |
 | **7** | **Vollständige CRA-Umsetzung (EU 2024/2847) & `ppc-sealservice`** | **Alle** geforderten **CRA-Schnittstellen** (CLI + API), **CRA-Dokumente** (`SECURITY.md`, `NOTICE`, SBOM, OpenVEX, Anhang II, Anhang VII, Anhang V EU-Konformitätserklärung) und **CRA-Siegel** über den unabhängigen Dienst **[ppc-sealservice](https://github.com/WPreier/ppc-sealservice)** (`https://seals.ppc.at/`, API v1 / `ppc-nachweis/1`, strikt entkoppelt von ACME-Erneuerungen) werden vollständig umgesetzt — Grundgerüst ab Phase 1 (`v0.1.0`). |
 
 ---
@@ -184,13 +184,14 @@ Alle ein- und ausgehenden JSON-Nachrichten sowie Konfigurationsdateien unterlieg
       "dns_target": "p7.auth.example.net.",
       "key_algorithm": "ecdsa-p384",
       "escalation_class": "standard",
-      "consumer_unit": "nginx-web-app.service",
+      "consumer_type": "nginx",
+      "consumer_unit": "nginx.service",
       "require_key_approval": false
     }
   ]
 }
 ```
-*(Erlaubte `environment`-Werte: `"pebble"` (Labor/CI), `"staging"` (Let’s Encrypt Staging), `"production"` (Let’s Encrypt Produktion). Fremde CA-URLs werden vom Konfigurations-Validator abgelehnt.)*
+*(Erlaubte `environment`-Werte: `"pebble"` (Labor/CI), `"staging"` (Let’s Encrypt Staging), `"production"` (Let’s Encrypt Produktion). Fremde CA-URLs werden vom Konfigurations-Validator abgelehnt. Erlaubte `consumer_type`-Werte ab `v0.1.0`: `"nginx"`, `"apache"`, `"sedat"` — wobei `"sedat"` wegen der Linux-Landlock-Sandbox inode-erhaltend in `/etc/sedat/tls/{fullchain,privkey}.pem` schreibt und über `sedat --validate` + Admin-Socket/`SIGHUP` neu lädt.)*
 
 ### 3.3 Aktuelle Kryptografie & klare Abgrenzung künftiger Änderungen
 
@@ -322,7 +323,7 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 
 ```text
 secure-acme-dns/
-├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.6)
+├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.7)
 ├── CHANGELOG.md                    # Chronologische Versionshistorie
 ├── LICENSE                         # Apache License 2.0
 ├── NOTICE                          # Drittanbieter- & Urheberrechtshinweise (CRA/SPDX)
@@ -382,7 +383,7 @@ secure-acme-dns/
 6. `internal/store` (atomarer WAL-Store, Idempotenz für `order_id`, TXT-Referenzzählung für parallele Apex+Wildcard-Orders).
 7. `internal/webhook` + `internal/mtls` (Unix-Socket + `SO_PEERCRED`, mTLS 1.3 mit `X25519MLKEM768` zum Aussteller, privater Schlüssel bleibt am Host).
 8. **Basis-CI ab Phase 1:** GitHub Actions mit `go test -race`, `go test -fuzz` (für `jsonstrict` & `dnswire`), `govulncheck`, Schema-Validierung, SBOM- & Lizenzprüfung sowie `SHA256SUMS.txt`.
-9. **Abnahme `v0.1.0`:** Automatisierter E2E-Test gegen lokales Pebble (Webhook mit striktem JSON → CSR am Host → mTLS → TXT im eigenen ACME-DNS-Responder → Pebble validiert DNS-01 → gültiges Zertifikat atomar für `nginx` aktiviert → TXT sauber aufgeräumt) + Nachweis aller CRA-CLI-/API-Ausgaben ohne Secret-Leakage.
+9. **Abnahme `v0.1.0`:** Automatisierter E2E-Test gegen lokales Pebble für **alle drei Labor-Profile (`nginx`, `apache`/`apache2`, `sedat`)**: Webhook mit striktem JSON → CSR am Host → mTLS → TXT im eigenen ACME-DNS-Responder → Pebble validiert DNS-01 → gültiges Zertifikat verbrauchergerecht aktiviert (atomar für `nginx`/`apache`, **inode-erhaltend + Landlock-kompatibel** für `sedat` inkl. `sedat --validate` & Admin-Socket/`SIGHUP`-Reload) → Live-SNI-Verifikation → TXT sauber aufgeräumt + Nachweis aller CRA-CLI-/API-Ausgaben ohne Secret-Leakage.
 
 ### Phase 2 – Härtung, Let’s Encrypt ARI, Ablaufstufen, RFC 2136 & CRA-Siegel-/Update-Prüfung (`v0.2.0`)
 **Ziel:** Produktionsreife Robustheit für Let’s Encrypt, offline verifizierbarer Updatestand & Siegelprüfung sowie alle P0-Sicherheitskontrollen.
