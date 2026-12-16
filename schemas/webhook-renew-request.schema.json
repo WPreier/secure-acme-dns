@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secure-acme-dns.invalid/schemas/webhook-renew-request.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "POST /v1/renew – lokaler Auftrag",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol_version", "profile_id", "order_id", "requested_at"],
+  "properties": {
+    "protocol_version": {"const": 1},
+    "profile_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"},
+    "order_id": {"$ref": "#/$defs/id"},
+    "requested_at": {"$ref": "#/$defs/utc"}
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    }
+  }
+}

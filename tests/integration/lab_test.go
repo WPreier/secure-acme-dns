@@ -8,15 +8,18 @@ package integration
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +120,44 @@ func (s *fixture) txt(t *testing.T) bool {
 	return true
 }
 
+func (s *fixture) checkInfo(t *testing.T) {
+	t.Helper()
+	for path, media := range map[string]string{
+		"cra-status": "application/json", "cra-vex": "application/json", "cra-sbom": "application/vnd.cyclonedx+json",
+	} {
+		res, err := s.client.Get("http://localhost/v1/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		res.Body.Close()
+		var info map[string]any
+		if err != nil || res.StatusCode != 200 || res.Header.Get("X-Content-Type-Options") != "nosniff" ||
+			!strings.HasPrefix(res.Header.Get("Content-Type"), media) ||
+			jsonstrict.Decode(data, &info, 64<<10) != nil {
+			t.Fatalf("invalid %s", path)
+		}
+		for _, excluded := range []string{s.dir, s.p.ID, "lab.test", "127.0.0.1", "PRIVATE KEY", "account.key", "order_id"} {
+			if bytes.Contains(data, []byte(excluded)) {
+				t.Fatalf("unapproved data in %s", path)
+			}
+		}
+		if path == "cra-status" {
+			binary, err := os.ReadFile("../../bin/secure-acme-lab")
+			product, ok := info["product"].(map[string]any)
+			if err != nil || !ok || product["binary_sha256"] != identity.Fingerprint(binary) ||
+				product["component"] != "secure-acme-lab" || product["version"] != "0.0.1" {
+				t.Fatal("build identity")
+			}
+		} else {
+			output, err := exec.CommandContext(t.Context(), "../../bin/secure-acme-cli", strings.TrimPrefix(path, "cra-")).Output()
+			if err != nil || !bytes.Equal(data, output) {
+				t.Fatalf("CLI and %s differ", path)
+			}
+		}
+	}
+}
+
 func (s *fixture) issue(t *testing.T) *x509.Certificate {
 	t.Helper()
 	r := s.cli(t, "renew", s.p.ID, 202)
@@ -177,6 +218,7 @@ func TestLab(t *testing.T) {
 	for _, kind := range []string{"nginx", "apache", "sedat"} {
 		t.Run(kind, func(t *testing.T) {
 			s := start(t, kind)
+			s.checkInfo(t)
 			if s.txt(t) {
 				t.Fatal("nonempty initial DNS")
 			}
@@ -194,13 +236,15 @@ func TestLab(t *testing.T) {
 			if err := os.Remove(filepath.Join(s.dir, policy.IssuerName+".pem")); err != nil {
 				t.Fatal(err)
 			}
-			resp, err := s.client.Get("http://localhost/v1/orders/" + protocol.NewID())
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp.Body.Close()
-			if resp.StatusCode != 403 {
-				t.Fatal("revoked binding still usable")
+			for _, path := range []string{"orders/" + protocol.NewID(), "cra-status", "cra-sbom", "cra-vex"} {
+				resp, err := s.client.Get("http://localhost/v1/" + path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != 403 {
+					t.Fatal("revoked binding still usable")
+				}
 			}
 		})
 	}

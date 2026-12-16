@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secure-acme-dns.invalid/schemas/webhook-renew-response.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "POST /v1/renew – Annahme, Wiederholung, nicht fällig oder Fehler",
+  "$ref": "order-status.schema.json"
+}

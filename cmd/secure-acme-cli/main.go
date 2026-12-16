@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/WPreier/secure-acme-dns/internal/crainfo"
 	"github.com/WPreier/secure-acme-dns/internal/jsonstrict"
 	"github.com/WPreier/secure-acme-dns/internal/protocol"
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
@@ -64,6 +65,12 @@ func order(command, dir, arg string) (reply, error) {
 }
 
 func run(args []string) int {
+	if text, ok := crainfo.Command(args); ok {
+		if _, err := os.Stdout.Write(text); err != nil {
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 3 && (args[0] == "renew" || args[0] == "status") {
 		out, err := order(args[0], args[1], args[2])
 		if err != nil {
@@ -83,7 +90,7 @@ func run(args []string) int {
 		}
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "Aufruf: secure-acme-cli renew LABOR PROFIL | status LABOR AUFTRAGS-ID")
+	fmt.Fprintln(os.Stderr, "Aufruf: secure-acme-cli renew LABOR PROFIL | status LABOR AUFTRAGS-ID | version | cra-info [--json] | sbom | licenses | vex")
 	return 2
 }
 

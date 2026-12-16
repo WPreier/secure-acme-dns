@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/WPreier/secure-acme-dns/internal/acme"
+	"github.com/WPreier/secure-acme-dns/internal/crainfo"
 	"github.com/WPreier/secure-acme-dns/internal/lab"
 	"github.com/WPreier/secure-acme-dns/internal/policy"
 	"github.com/WPreier/secure-acme-dns/internal/store"
@@ -19,6 +21,10 @@ import (
 
 func run() int {
 	syscall.Umask(0077)
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(crainfo.Version)
+		return 0
+	}
 	if os.Geteuid() == 0 {
 		fmt.Fprintln(os.Stderr, "Nur unprivilegiert in einer isolierten Laborumgebung starten.")
 		return 2
@@ -26,7 +32,11 @@ func run() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) == 3 && os.Args[1] == "--worker" {
-		err := lab.Worker(ctx, os.Args[2], nil)
+		var info http.Handler
+		if os.Args[2] == "agent" {
+			info = crainfo.Handler()
+		}
+		err := lab.Worker(ctx, os.Args[2], info)
 		switch {
 		case err == nil || ctx.Err() != nil:
 			return 0
