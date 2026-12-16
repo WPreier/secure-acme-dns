@@ -12,6 +12,17 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-16` – Version `0.0.7`: Ergänzung von `apache`- und `sedat`-Profil für `v0.1.0 – Labor`
+
+- **Auslöser:** Auftrag von Wolfgang Preier, im Meilenstein `v0.1.0 – Labor` neben `nginx` ein **`apache`-Profil** und ein **`sedat`-Profil** (anhand des [WPreier/sedat](https://github.com/WPreier/sedat)-Repositories) zu ergänzen.
+- **Prüfergebnis (`sedat` Stand `0.3.1` & `sedat-zertifikat`):** SeDat verwendet eine **Linux-Landlock-Sandbox**, die den Lesezugriff an den **exakten Inode** der Zertifikatsdateien `/etc/sedat/tls/fullchain.pem` und `/etc/sedat/tls/privkey.pem` (`root:sedat`, `0640`) bindet. Zertifikats-Updates müssen daher **inode-erhaltend** in die bestehende Datei geschrieben werden (kein `rename`), gefolgt von `sedat --config /etc/sedat/sedat.toml --validate`, Live-Reload über den Admin-Unix-Socket (`reload`, ggf. `AUTH <token>`) oder `SIGHUP` (`systemctl reload sedat`) sowie Live-SNI- & `ready`-Prüfung.
+- **Durchgeführte Änderungen:**
+  1. **[docs/05-implementierungsplan-v3.md](05-implementierungsplan-v3.md) & [docs/02-implementierungsplan-v2.md](02-implementierungsplan-v2.md):** Verbraucherprofile `nginx`, `apache` (`apache2`) und `sedat` (`consumer_type`) inkl. ihrer spezifischen Validierungs-, Aktivierungs-, Reload- und Rückfallmechanismen verbindlich in `v0.1.0 – Labor` aufgenommen.
+  2. **Versionierung & Navigation:** [VERSION](../VERSION) auf **`0.0.7`** erhöht, [CHANGELOG.md](../CHANGELOG.md) und [README.md](../README.md) aktualisiert.
+  3. **Git-Workflow:** Änderungen auf Branch `docs/add-apache-sedat-profiles-v0.0.7` gesichert, in `main` gemerged, als **`v0.0.7`** getaggt, auf GitHub gepusht und über Google Drive (`Meine Ablage\secure-acme-dns`) synchronisiert.
+
+---
+
 ## `2026-12-16` – Version `0.0.6`: Schnittstelle zu `ppc-sealservice` (`seals.ppc.at`) für CRA-Dokumentensiegel
 
 - **Auslöser:** Auftrag von Wolfgang Preier zur Prüfung des unabhängigen Repositories [WPreier/ppc-sealservice](https://github.com/WPreier/ppc-sealservice) und Einplanung einer Schnittstelle für die versiegelten CRA-Dokumente.

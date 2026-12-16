@@ -10,6 +10,15 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
 
+## [0.0.7] - 2026-12-16
+
+### Hinzugefügt
+- **Zwei weitere Zielverbraucher-Profile für `v0.1.0 – Labor`:** Neben `nginx` werden nun bereits im ersten Labor-Meilenstein ein **`apache`-Profil (`apache2`)** (`apache2ctl configtest` + `systemctl reload apache2`) und ein **`sedat`-Profil** ([WPreier/sedat](https://github.com/WPreier/sedat)) vollständig abgenommen.
+- **Landlock-Inode-Erhalt für `sedat`:** Nach Prüfung des `sedat`-Repositories und der `sedat-zertifikat`-Anleitung wurde das inode-erhaltende Schreiben in `/etc/sedat/tls/{fullchain,privkey}.pem` (`root:sedat`, `0640`, kein `rename`-Inode-Wechsel) inkl. `sedat --validate`, Reload via Admin-Unix-Socket/`SIGHUP` und `ready`-/SNI-Prüfung verbindlich spezifiziert.
+
+### Geändert
+- [docs/05-implementierungsplan-v3.md](docs/05-implementierungsplan-v3.md), [docs/02-implementierungsplan-v2.md](docs/02-implementierungsplan-v2.md), [docs/03-aktivitaetsprotokoll.md](docs/03-aktivitaetsprotokoll.md), [README.md](README.md) und [VERSION](VERSION) (`0.0.7`) aktualisiert.
+
 ## [0.0.6] - 2026-12-16
 
 ### Hinzugefügt
