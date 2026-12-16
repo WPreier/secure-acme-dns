@@ -77,9 +77,20 @@ func Worker(ctx context.Context, role string, info http.Handler) error {
 	} else if role != "agent" {
 		return policy.ErrPolicy
 	}
-	key, err := tls.LoadX509KeyPair(local+".pem", local+".key")
+	certPEM, err := os.ReadFile(local + ".pem")
 	if err != nil {
 		return err
+	}
+	keyPEM, err := os.ReadFile(local + ".key")
+	if err != nil {
+		return err
+	}
+	key, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return err
+	}
+	if key.Leaf == nil || key.Leaf.VerifyHostname(local) != nil {
+		return policy.ErrPolicy
 	}
 	pin, err := os.ReadFile(peer + ".pem")
 	if err != nil {
@@ -99,11 +110,25 @@ func Worker(ctx context.Context, role string, info http.Handler) error {
 	}
 	current := func() bool {
 		got, err := policy.Load("profile.json")
+		localCert, localErr := os.ReadFile(local + ".pem")
 		currentPin, pinErr := os.ReadFile(peer + ".pem")
 		currentRoot, rootErr := os.ReadFile("root.pem")
-		return err == nil && got == p && pinErr == nil && bytes.Equal(currentPin, pin) && rootErr == nil && bytes.Equal(currentRoot, root)
+		now := time.Now()
+		return err == nil && got == p && !now.Before(key.Leaf.NotBefore) && now.Before(key.Leaf.NotAfter) &&
+			localErr == nil && bytes.Equal(localCert, certPEM) && pinErr == nil && bytes.Equal(currentPin, pin) &&
+			rootErr == nil && bytes.Equal(currentRoot, root)
 	}
 	if role == "agent" {
+		f := os.NewFile(3, "webhook")
+		if f == nil {
+			return policy.ErrPolicy
+		}
+		socket, err := webhook.Adopt(filepath.Join(dir, webhook.Socket), f)
+		f.Close()
+		if err != nil {
+			return err
+		}
+		defer socket.Close()
 		db, err := webhook.Open("agent", p)
 		if err != nil {
 			return err
@@ -116,10 +141,6 @@ func Worker(ctx context.Context, role string, info http.Handler) error {
 		defer adapter.Close()
 		agent := webhook.Agent{Profile: p, Current: current, Now: protocol.TrustedTime, DB: db,
 			Issuer: protocol.NewRemote(mtls), Consumer: adapter}
-		socket, err := webhook.Listen(filepath.Join(dir, webhook.Socket))
-		if err != nil {
-			return err
-		}
 		return serve(ctx, agent.Server(info), socket, agent.Run)
 	}
 	raw, err := os.ReadFile("account.key")
@@ -130,7 +151,7 @@ func Worker(ctx context.Context, role string, info http.Handler) error {
 	if err != nil {
 		return err
 	}
-	id, err := accountID(account, root)
+	id, err := bindingID(account, root, pin)
 	if err != nil {
 		return err
 	}

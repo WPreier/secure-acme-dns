@@ -19,6 +19,7 @@ const maxOrders = 32
 
 type Order struct {
 	Submission protocol.Submission
+	CSRDigest  string
 	State      string
 	Changed    time.Time
 	URL        string
@@ -32,7 +33,7 @@ func (o Order) result() protocol.Result {
 
 func (o Order) active() bool { return o.State != "activated" && o.State != "failed" }
 
-// Account identifies the pinned local test CA and account key together.
+// Account binds the local test CA, account key and authorized agent pin.
 type Database struct {
 	Profile policy.Profile
 	Account string
@@ -53,7 +54,7 @@ func Open(dir string, p policy.Profile, account string) (*store.Store[Database],
 		active := 0
 		for id, order := range db.Orders {
 			sub := order.Submission
-			if !sub.Request.Valid() || id != sub.Request.ID || !authorized(p, sub) ||
+			if !sub.Request.Valid() || id != sub.Request.ID || !authorized(p, sub) || order.CSRDigest != identity.Fingerprint(sub.CSR) ||
 				!protocol.ValidID(sub.Reference) || order.Changed.IsZero() || len(sub.CSR) == 0 {
 				return false
 			}
@@ -135,7 +136,7 @@ func (s *Service) Submit(_ context.Context, sub protocol.Submission) (protocol.R
 				return nil
 			}
 		}
-		o := Order{Submission: sub, State: "accepted", Changed: now}
+		o := Order{Submission: sub, CSRDigest: identity.Fingerprint(sub.CSR), State: "accepted", Changed: now}
 		db.Orders[r.ID] = o
 		out = o.result()
 		return nil

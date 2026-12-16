@@ -35,6 +35,13 @@ func TestSimultaneousTXTAndVisibility(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ctx) }()
 	defer func() { cancel(); <-done }()
+	if z.CheckCAA(ctx, s.Addr()) != nil || z.CheckCAA(ctx, "resolver.invalid:8053") == nil {
+		t.Fatal("CAA evidence")
+	}
+	other, _ := policy.Lab("apache", 1000)
+	if (Zone{z.Path, other}).CheckCAA(ctx, s.Addr()) == nil {
+		t.Fatal("CAA for wrong profile")
+	}
 	owner, second := protocol.NewID(), protocol.NewID()
 	value := digest(owner)
 	// Initial NODATA must never count as visibility. Publish after the
@@ -75,7 +82,7 @@ func TestSimultaneousTXTAndVisibility(t *testing.T) {
 	if err := os.WriteFile(z.Path, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if z.Set(owner, value, true) == nil {
+	if z.Set(owner, value, true) == nil || z.CheckCAA(ctx, s.Addr()) == nil {
 		t.Fatal("corruption ignored")
 	}
 }

@@ -156,6 +156,33 @@ func exerciseRollback(t *testing.T, kind string, real bool) {
 		}
 	}
 	if real {
+		// Recreate a crash between changing the live pair and committing
+		// the marker. Reopen must repair the pair before serving anything.
+		a.Close()
+		if kind == "sedat" {
+			if err := os.WriteFile(files[0], []byte("interrupted"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			link := filepath.Join(dir, "unverified")
+			if err := os.Symlink("not-committed", link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(link, filepath.Join(dir, "live")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		recovered, err := Open(t.Context(), dir, p, roots, a.now, a.current)
+		if err != nil {
+			t.Fatalf("reopen after interrupted activation: %v", err)
+		}
+		defer recovered.Close()
+		for i, path := range files {
+			got, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(got, [][]byte{second.key, second.chain}[i]) {
+				t.Fatal("unverified pair after restart")
+			}
+		}
 		return
 	}
 	d.alwaysFail = true

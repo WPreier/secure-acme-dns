@@ -87,14 +87,23 @@ func Init[T any](dir string, initial T) error {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
-	return persist(filepath.Join(dir, "state.json"), e)
+	if err := persist(filepath.Join(dir, "state.json"), e); err != nil {
+		return err
+	}
+	parent, err := os.Open(filepath.Dir(dir))
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return parent.Sync()
 }
 
 type Store[T any] struct {
 	mu       sync.Mutex
 	lock     *os.File
 	path     string
-	current  envelope
+	digest   string
+	commit   func(string, envelope) error
 	validate func(T) bool
 	broken   bool
 }
@@ -112,21 +121,7 @@ func Open[T any](dir string, validate func(T) bool) (*Store[T], error) {
 		lock.Close()
 		return nil, ErrState
 	}
-	s := &Store[T]{lock: lock, path: filepath.Join(dir, "state.json"), validate: validate}
-	f, err := os.OpenFile(s.path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		lock.Close()
-		return nil, ErrState
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 ||
-		fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) ||
-		jsonstrict.Read(f, &s.current, maxSize*2) != nil || s.current.Version != 1 ||
-		fmt.Sprintf("%x", sha256.Sum256(s.current.Data)) != s.current.Digest {
-		lock.Close()
-		return nil, ErrState
-	}
+	s := &Store[T]{lock: lock, path: filepath.Join(dir, "state.json"), validate: validate, commit: persist}
 	v, err := s.Read()
 	if err != nil || !validate(v) {
 		lock.Close()
@@ -144,9 +139,29 @@ func (s *Store[T]) Close() error {
 
 func (s *Store[T]) read() (T, error) {
 	var v T
-	if s.broken || jsonstrict.Decode(s.current.Data, &v, maxSize) != nil {
+	if s.broken {
 		return v, ErrState
 	}
+	// A missing, replaced or rolled-back snapshot must not silently become
+	// writable from an old in-memory copy. This detects changes during this
+	// writer's lifetime, not rollback of the whole workspace before startup.
+	f, err := os.OpenFile(s.path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		s.broken = true
+		return v, ErrState
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	var e envelope
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 ||
+		fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || fi.Sys().(*syscall.Stat_t).Nlink != 1 ||
+		jsonstrict.Read(f, &e, maxSize*2) != nil || e.Version != 1 ||
+		fmt.Sprintf("%x", sha256.Sum256(e.Data)) != e.Digest || (s.digest != "" && s.digest != e.Digest) ||
+		jsonstrict.Decode(e.Data, &v, maxSize) != nil {
+		s.broken = true
+		return v, ErrState
+	}
+	s.digest = e.Digest
 	return v, nil
 }
 
@@ -175,13 +190,13 @@ func (s *Store[T]) Update(change func(*T) error) error {
 	if err != nil {
 		return err
 	}
-	if e.Digest == s.current.Digest {
+	if e.Digest == s.digest {
 		return nil
 	}
-	if persist(s.path, e) != nil {
+	if s.commit(s.path, e) != nil {
 		s.broken = true
 		return ErrState
 	}
-	s.current = e
+	s.digest = e.Digest
 	return nil
 }

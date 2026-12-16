@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -38,10 +39,16 @@ const (
 )
 
 type supervisor struct {
-	dir  string
-	ctx  context.Context
-	done chan string
-	wg   sync.WaitGroup
+	dir    string
+	ctx    context.Context
+	socket *net.UnixListener
+	done   chan exit
+	wg     sync.WaitGroup
+}
+
+type exit struct {
+	role     string
+	signaled bool
 }
 
 func (s *supervisor) start(role string, cmd *exec.Cmd) error {
@@ -54,7 +61,7 @@ func (s *supervisor) start(role string, cmd *exec.Cmd) error {
 	}
 	s.wg.Go(func() {
 		cmd.Wait()
-		s.done <- role
+		s.done <- exit{role, cmd.ProcessState != nil && cmd.ProcessState.Sys().(syscall.WaitStatus).Signaled()}
 	})
 	return nil
 }
@@ -66,6 +73,14 @@ func (s *supervisor) worker(role string) error {
 	}
 	cmd := exec.CommandContext(s.ctx, exe, "--worker", role)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LD_LIBRARY_PATH=" + os.Getenv("LD_LIBRARY_PATH")}
+	if role == "agent" {
+		f, err := s.socket.File()
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		cmd.ExtraFiles = []*os.File{f}
+	}
 	r, w, err := os.Pipe()
 	if err != nil {
 		return err
@@ -90,7 +105,8 @@ func (s *supervisor) worker(role string) error {
 func (s *supervisor) pebble(cert []byte) ([]byte, error) {
 	config := map[string]any{"pebble": map[string]any{
 		"listenAddress": "127.0.0.1:14000", "managementListenAddress": "127.0.0.1:15000",
-		"certificate": "pebble.pem", "privateKey": "pebble.key", "httpPort": 5002, "tlsPort": 5001,
+		"caaIdentities": []string{policy.CAAName},
+		"certificate":   "pebble.pem", "privateKey": "pebble.key", "httpPort": 5002, "tlsPort": 5001,
 		"keyAlgorithm": "ecdsa", "retryAfter": map[string]int{"authz": 1, "order": 1},
 		"profiles": map[string]any{"classic": map[string]any{"description": "Synthetic lab", "validityPeriod": 31}},
 	}}
@@ -156,12 +172,12 @@ func pinnedRoot(data []byte) (*x509.CertPool, error) {
 	return roots, nil
 }
 
-func accountID(key *ecdsa.PrivateKey, root []byte) (string, error) {
+func bindingID(key *ecdsa.PrivateKey, root, agentPin []byte) (string, error) {
 	public, err := key.PublicKey.Bytes()
 	if err != nil {
 		return "", err
 	}
-	return identity.Fingerprint(public) + ":" + identity.Fingerprint(root), nil
+	return identity.Fingerprint(public) + ":" + identity.Fingerprint(root) + ":" + identity.Fingerprint(agentPin), nil
 }
 
 func (s *supervisor) bootstrap(p policy.Profile) error {
@@ -184,7 +200,7 @@ func (s *supervisor) bootstrap(p policy.Profile) error {
 	if now.IsZero() {
 		return errors.New("keine synchronisierte Systemzeit")
 	}
-	var transport []byte
+	var transport, agentPin []byte
 	for _, role := range []string{policy.AgentName, policy.IssuerName, "pebble"} {
 		cert, key, err := identity.LabPair(role, now)
 		if err != nil {
@@ -196,8 +212,11 @@ func (s *supervisor) bootstrap(p policy.Profile) error {
 		if err := store.Atomic(path(role+".key"), key); err != nil {
 			return err
 		}
-		if role == "pebble" {
+		switch role {
+		case "pebble":
 			transport = cert
+		case policy.AgentName:
+			agentPin = cert
 		}
 	}
 	root, err := s.pebble(transport)
@@ -218,7 +237,7 @@ func (s *supervisor) bootstrap(p policy.Profile) error {
 	if err := store.Atomic(path("account.key"), raw); err != nil {
 		return err
 	}
-	id, err := accountID(account, root)
+	id, err := bindingID(account, root, agentPin)
 	if err != nil {
 		return err
 	}
@@ -232,6 +251,10 @@ func (s *supervisor) bootstrap(p policy.Profile) error {
 		return err
 	}
 	if err := s.worker("issuer"); err != nil {
+		return err
+	}
+	s.socket, err = webhook.Listen(path(webhook.Socket))
+	if err != nil {
 		return err
 	}
 	return s.worker("agent")
@@ -254,10 +277,13 @@ func Run(ctx context.Context, kind string) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	s := supervisor{dir: dir, ctx: ctx, done: make(chan string, 4)}
+	s := supervisor{dir: dir, ctx: ctx, done: make(chan exit, 4)}
 	defer func() {
 		cancel()
 		s.wg.Wait()
+		if s.socket != nil {
+			s.socket.Close()
+		}
 		os.RemoveAll(dir)
 	}()
 	if err := s.bootstrap(p); err != nil {
@@ -265,13 +291,26 @@ func Run(ctx context.Context, kind string) error {
 	}
 	// The directory is explicit operator output, not part of API diagnostics.
 	fmt.Println(dir)
-	select {
-	case <-ctx.Done():
-		return nil
-	case role := <-s.done:
-		if ctx.Err() != nil {
+	restarted := make(map[string]bool)
+	for {
+		select {
+		case <-ctx.Done():
 			return nil
+		case stopped := <-s.done:
+			if ctx.Err() != nil {
+				return nil
+			}
+			role := stopped.role
+			// A signaled worker may reopen its existing snapshot once.
+			// Never recreate the CA, retry a state error or re-run bootstrap.
+			if role == "pebble" || !stopped.signaled || restarted[role] {
+				return fmt.Errorf("%s: Laborprozess unerwartet beendet", role)
+			}
+			restarted[role] = true
+			fmt.Fprintf(os.Stderr, "%s: einmaliger Wiederanlauf mit bestehendem Zustand\n", role)
+			if err := s.worker(role); err != nil {
+				return err
+			}
 		}
-		return fmt.Errorf("%s: Laborprozess unerwartet beendet", role)
 	}
 }

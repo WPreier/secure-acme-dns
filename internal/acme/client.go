@@ -110,6 +110,7 @@ func New(ctx context.Context, p policy.Profile, key *ecdsa.PrivateKey, roots *x5
 	d, err := c.do(ctx, "GET", p.Directory, nil)
 	if err != nil || d.status != 200 || jsonstrict.Decode(d.body, &c.config, maxResponse) != nil ||
 		c.config.Account != origin+"/sign-me-up" || c.config.Order != origin+"/order-plz" ||
+		len(c.config.Meta.CAA) != 1 || c.config.Meta.CAA[0] != policy.CAAName ||
 		c.config.Nonce != origin+"/nonce-plz" || c.config.Meta.EAB || c.config.Meta.Profiles[p.ACMEProfile] == "" {
 		return nil, ErrCA
 	}

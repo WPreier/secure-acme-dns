@@ -9,8 +9,10 @@ import (
 	"encoding/json/v2"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/WPreier/secure-acme-dns/internal/jsonstrict"
@@ -22,10 +24,21 @@ const IssuerAddr = "127.0.0.1:19443"
 // All identity checks use a fresh handshake or a fresh SO_PEERCRED lookup.
 // Do not let net/http emit peer names or parser errors in diagnostics.
 func Server(handler http.Handler) *http.Server {
+	var active atomic.Int32
 	s := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 4 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192,
 		ErrorLog: log.New(io.Discard, "", 0),
+		ConnState: func(conn net.Conn, state http.ConnState) {
+			switch state {
+			case http.StateNew:
+				if active.Add(1) > 32 {
+					conn.Close()
+				}
+			case http.StateClosed, http.StateHijacked:
+				active.Add(-1)
+			}
+		},
 	}
 	s.SetKeepAlivesEnabled(false)
 	return s

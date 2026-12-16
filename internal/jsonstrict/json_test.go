@@ -18,7 +18,7 @@ func TestStrict(t *testing.T) {
 	for _, bad := range []string{
 		"", "null", "[]", good + good, good + " x",
 		`{"a":1,"a":1}`, `{"a":1,"\u0061":1}`, `{"n":[{"x":false,"x":true}]}`,
-		`{"n":null}`, `{"n":"\u0000"}`, `{"n":"\ude00"}`, "{\"n\":\"\xff\"}",
+		`{"n":null}`, `{"n":"\u0000"}`, `{"n":"\u007f"}`, `{"n":"\u009f"}`, `{"n":"\ude00"}`, "{\"n\":\"\xff\"}",
 		`{"n":[[[[[[[[]]]]]]]]}`,
 	} {
 		if jsonstrict.Decode([]byte(bad), new(map[string]any), 4096) == nil {

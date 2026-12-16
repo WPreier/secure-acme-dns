@@ -22,6 +22,7 @@ type CA interface {
 }
 
 type DNS interface {
+	CheckCAA(context.Context, string) error
 	Set(ref, value string, present bool) error
 	Check(context.Context, string, string) error
 }
@@ -74,6 +75,9 @@ func (w *Worker) Step(ctx context.Context) (time.Duration, error) {
 		}
 		switch o.State {
 		case "accepted":
+			if err := w.DNS.CheckCAA(ctx, w.Resolver); err != nil {
+				return 0, err
+			}
 			if err := w.save(&o, "order_pending"); err != nil {
 				return 0, err
 			}
@@ -126,6 +130,10 @@ func (w *Worker) resume(ctx context.Context, o Order) (time.Duration, error) {
 		if o.State == "finalizing" || view.TXT == "" || (o.TXT != "" && o.TXT != view.TXT) {
 			return 0, store.ErrState
 		}
+		// Reserve the full DNS evidence budget plus the CA polling delay.
+		if !w.Now().Add(4*time.Second + view.Wait).Before(view.Expires) {
+			return view.Wait, nil
+		}
 		o.TXT = view.TXT
 		if err := w.save(&o, "publishing"); err != nil {
 			return 0, err
@@ -151,6 +159,9 @@ func (w *Worker) resume(ctx context.Context, o Order) (time.Duration, error) {
 		if err := w.save(&o, "confirming"); err != nil {
 			return 0, err
 		}
+		if !w.allowed(o) || !w.Now().Before(view.Expires) {
+			return 0, store.ErrState
+		}
 		return view.Wait, w.CA.Confirm(ctx, view.Challenge)
 	case "ready":
 		if o.State == "finalizing" {
@@ -159,7 +170,7 @@ func (w *Worker) resume(ctx context.Context, o Order) (time.Duration, error) {
 		if err := w.save(&o, "finalizing"); err != nil {
 			return 0, err
 		}
-		if !w.allowed(o) {
+		if !w.allowed(o) || !w.Now().Before(view.Expires) {
 			return 0, store.ErrState
 		}
 		return view.Wait, w.CA.Finalize(ctx, view.Finalize, o.Submission.CSR)

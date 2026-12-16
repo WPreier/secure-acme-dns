@@ -5,6 +5,7 @@
 package dnswire
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"strings"
 
@@ -21,6 +22,7 @@ const (
 	soa    = 6
 	txt    = 16
 	opt    = 41
+	caa    = 257
 )
 
 var wire = binary.BigEndian
@@ -112,6 +114,16 @@ func soaData() []byte {
 	return d
 }
 
+// CAAQuery asks the lab authority directly, without requesting recursion.
+func CAAQuery(p policy.Profile) []byte {
+	b := make([]byte, 12)
+	rand.Read(b[:2])
+	b[5] = 1
+	b = append(b, name(p.Name)...)
+	b = wire.AppendUint16(b, caa)
+	return wire.AppendUint16(b, 1)
+}
+
 // Answer returns nil for malformed or unsupported requests, REFUSED out of
 // zone, and SERVFAIL for an unavailable snapshot. No recursion, even with RD.
 func Answer(packet []byte, tcp bool, profile policy.Profile, values []string, available bool) []byte {
@@ -153,6 +165,8 @@ func Answer(packet []byte, tcp bool, profile policy.Profile, values []string, av
 	case ns, profile.Name:
 		if q.kind == a {
 			add(q.name, a, []byte{127, 0, 0, 1}, 7)
+		} else if q.kind == caa && q.name == profile.Name {
+			add(q.name, caa, append([]byte{0, 5}, "issue"+policy.CAAName...), 7)
 		}
 	case profile.Challenge(), target:
 		if q.name != target {

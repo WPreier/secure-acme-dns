@@ -3,6 +3,7 @@
 package dnswire
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -25,6 +26,7 @@ func TestAuthoritative(t *testing.T) {
 		code, answers, authority, extra byte
 	}{
 		{p.Name, txt, 0, 0, 1, 0},
+		{p.Name, caa, 0, 1, 0, 0},
 		{"notlab.test.", txt, 5, 0, 0, 0},
 		{"absent.lab.test.", txt, 3, 0, 1, 0},
 		{zone, soa, 0, 1, 0, 0},
@@ -38,6 +40,9 @@ func TestAuthoritative(t *testing.T) {
 			resp[11] != tc.extra || (resp[2]&4 != 0) != (tc.code != 5) {
 			t.Errorf("unexpected DNS answer for %s %d: %x", tc.host, tc.typ, resp)
 		}
+	}
+	if caaReply := Answer(CAAQuery(p), false, p, nil, true); !bytes.HasSuffix(caaReply, []byte("\x00\x05issuepebble.lab.test")) {
+		t.Fatal("unexpected CAA issue identity")
 	}
 	q := query(p.Target, txt)
 	if got := Answer(q, false, p, nil, false); got[3] != 2 {

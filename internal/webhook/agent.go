@@ -41,15 +41,28 @@ func Open(dir string, p policy.Profile) (*store.Store[Database], error) {
 		}
 		for id, o := range db.Orders {
 			if id != o.Request.ID || !o.Request.Valid() || o.Request.Profile != p.ID ||
-				!protocol.ValidID(o.Reference) || len(o.BodyHash) != 64 {
+				!protocol.ValidID(o.Reference) || len(o.BodyHash) != 64 ||
+				(o.Result != (protocol.Result{}) && !o.Result.Valid()) ||
+				(o.Result.Reference != "" && o.Result.Reference != o.Reference) {
 				return false
+			}
+			if id != db.Pending {
+				switch o.Result.State {
+				case "activated", "failed", "not_due":
+					if len(o.Key)+len(o.CSR) != 0 {
+						return false
+					}
+				default:
+					return false
+				}
 			}
 		}
 		if db.Pending == "" {
 			return true
 		}
 		o, ok := db.Orders[db.Pending]
-		return ok && len(o.Key) > 0 && len(o.CSR) > 0
+		_, err := identity.VerifyCSR(o.CSR, p.DNSName())
+		return ok && len(o.Key) > 0 && err == nil
 	})
 }
 
@@ -74,7 +87,7 @@ func (a *Agent) renew(ctx context.Context, r protocol.Request, hash string) (pro
 		return protocol.Result{Error: "DENIED"}, 403
 	}
 	now := a.Now()
-	if now.IsZero() {
+	if now.IsZero() || ctx.Err() != nil {
 		return protocol.Unavailable("")
 	}
 	if !r.Fresh(now) {
@@ -111,13 +124,13 @@ func (a *Agent) renew(ctx context.Context, r protocol.Request, hash string) (pro
 			return protocol.Unavailable("")
 		}
 	}
-	if !a.Current() || !r.Fresh(a.Now()) {
+	if !a.Current() || !r.Fresh(a.Now()) || ctx.Err() != nil {
 		return protocol.Unavailable(o.Reference)
 	}
 	out, code := a.Issuer.Submit(ctx, protocol.Submission{
 		Request: r, Caller: a.Profile.UID, Epoch: a.Profile.Epoch, Reference: o.Reference, CSR: o.CSR,
 	})
-	if code == 503 || (code == 202 && out.Reference != o.Reference) || (code == 200 && out.State != "not_due") {
+	if !out.Valid() || code == 503 || (code == 202 && out.Reference != o.Reference) || (code == 200 && out.State != "not_due") {
 		return protocol.Unavailable(o.Reference)
 	}
 	err = a.DB.Update(func(state *Database) error {

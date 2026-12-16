@@ -15,6 +15,7 @@ import (
 const (
 	AgentName  = "agent.lab.test"
 	IssuerName = "issuer.lab.test"
+	CAAName    = "pebble.lab.test"
 	Directory  = "https://127.0.0.1:14000/dir"
 )
 

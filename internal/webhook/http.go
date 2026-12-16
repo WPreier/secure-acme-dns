@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/WPreier/secure-acme-dns/internal/identity"
 	"github.com/WPreier/secure-acme-dns/internal/jsonstrict"
@@ -42,7 +43,7 @@ func peer(ctx context.Context, c net.Conn) context.Context {
 	return context.WithValue(ctx, peerUID{}, cred.Uid)
 }
 
-func Listen(path string) (net.Listener, error) {
+func Listen(path string) (*net.UnixListener, error) {
 	if !store.PrivateDir(filepath.Dir(path)) {
 		return nil, os.ErrPermission
 	}
@@ -55,17 +56,7 @@ func Listen(path string) (net.Listener, error) {
 			return nil, os.ErrInvalid
 		}
 		defer f.Close()
-		l, err := net.FileListener(f)
-		if err != nil {
-			return nil, err
-		}
-		fi, err := os.Lstat(path)
-		if err != nil || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0660 ||
-			l.Addr().Network() != "unix" || l.Addr().String() != path {
-			l.Close()
-			return nil, os.ErrPermission
-		}
-		return l, nil
+		return Adopt(path, f)
 	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
@@ -76,6 +67,27 @@ func Listen(path string) (net.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// Adopt duplicates the supervisor's listening descriptor. Reopening a
+// worker does not unlink or replace the socket clients are authorized for.
+func Adopt(path string, f *os.File) (*net.UnixListener, error) {
+	if f == nil || !store.PrivateDir(filepath.Dir(path)) {
+		return nil, os.ErrPermission
+	}
+	l, err := net.FileListener(f)
+	if err != nil {
+		return nil, err
+	}
+	u, ok := l.(*net.UnixListener)
+	fi, err := os.Lstat(path)
+	if !ok || err != nil || fi.Mode()&os.ModeSocket == 0 || fi.Mode().Perm() != 0660 ||
+		fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) ||
+		l.Addr().Network() != "unix" || l.Addr().String() != path {
+		l.Close()
+		return nil, os.ErrPermission
+	}
+	return u, nil
 }
 
 func (a *Agent) Server(info http.Handler) *http.Server {

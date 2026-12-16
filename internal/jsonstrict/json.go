@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 )
 
 var (
@@ -34,7 +35,7 @@ func Decode(data []byte, dest any, limit int) error {
 		if err != nil || d.StackDepth() > 8 || t.Kind() == 'n' {
 			return ErrInvalid
 		}
-		if t.Kind() == '"' && strings.IndexFunc(t.String(), func(r rune) bool { return r < ' ' }) >= 0 {
+		if t.Kind() == '"' && strings.IndexFunc(t.String(), unicode.IsControl) >= 0 {
 			return ErrInvalid
 		}
 		if d.StackDepth() == 0 {

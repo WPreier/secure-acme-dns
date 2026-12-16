@@ -23,6 +23,7 @@ type fixture struct {
 	dir                                                string
 	now                                                time.Time
 	revoke, invisible, lost                            bool
+	caaFailure, revokeOnCheck, cleanupFailure          bool
 	newOrders, confirms, finalizes, publishes, deletes int
 	view                                               acme.View
 }
@@ -71,15 +72,27 @@ func (f *fixture) Inspect(context.Context, string) (acme.View, error)  { return 
 func (f *fixture) Confirm(context.Context, string) error               { f.confirms++; return nil }
 func (f *fixture) Finalize(context.Context, string, []byte) error      { f.finalizes++; return nil }
 func (f *fixture) Certificate(context.Context, string) ([]byte, error) { return []byte("invalid"), nil }
+func (f *fixture) CheckCAA(context.Context, string) error {
+	if f.caaFailure {
+		return errors.New("no CAA evidence")
+	}
+	return nil
+}
 func (f *fixture) Set(_, _ string, present bool) error {
 	if present {
 		f.publishes++
 	} else {
 		f.deletes++
+		if f.cleanupFailure {
+			return errors.New("uncertain cleanup")
+		}
 	}
 	return nil
 }
 func (f *fixture) Check(context.Context, string, string) error {
+	if f.revokeOnCheck {
+		f.revoke = true
+	}
 	if f.invisible {
 		return errors.New("not visible")
 	}
@@ -140,6 +153,56 @@ func TestCrashBeforeOrderResponse(t *testing.T) {
 	}
 }
 
+func TestReopenAtSideEffectBoundaries(t *testing.T) {
+	// Model the last durable image on either side of a write. In particular,
+	// after an ambiguous POST we can only read the known order.
+	for _, tc := range []struct {
+		phase, remote, want                         string
+		orders, publish, confirm, finalize, cleanup int
+	}{
+		{"accepted", "pending", "ordered", 1, 0, 0, 0, 0},
+		{"order_pending", "pending", "outcome_unknown", 0, 0, 0, 0, 0},
+		{"ordered", "pending", "confirming", 0, 1, 1, 0, 0},
+		{"publishing", "pending", "confirming", 0, 1, 1, 0, 0},
+		{"txt_published", "pending", "confirming", 0, 1, 1, 0, 0},
+		{"dns_verified", "pending", "confirming", 0, 1, 1, 0, 0},
+		{"confirming", "pending", "confirming", 0, 0, 0, 0, 0},
+		{"confirming", "ready", "finalizing", 0, 0, 0, 1, 0},
+		{"finalizing", "ready", "finalizing", 0, 0, 0, 0, 0},
+		{"finalizing", "valid", "cleanup_pending", 0, 0, 0, 0, 0},
+		{"cleanup_pending", "invalid", "failed", 0, 0, 0, 0, 1},
+	} {
+		t.Run(tc.phase+"-"+tc.remote, func(t *testing.T) {
+			f := newFixture(t)
+			if _, code := f.Submit(t.Context(), f.sub); code != 202 {
+				t.Fatal("fixture acceptance")
+			}
+			db, err := f.DB.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := db.Orders[f.sub.Request.ID]
+			if tc.phase != "accepted" && tc.phase != "order_pending" {
+				o.URL = "order"
+				if tc.phase != "ordered" {
+					o.TXT = f.view.TXT
+				}
+			}
+			if err := f.save(&o, tc.phase); err != nil {
+				t.Fatal(err)
+			}
+			f.restart(t)
+			f.view.Status = tc.remote
+			f.step(t)
+			result, code := f.Lookup(t.Context(), f.sub.Request.ID)
+			if code != 200 || result.Result.State != tc.want || f.newOrders != tc.orders || f.publishes != tc.publish ||
+				f.confirms != tc.confirm || f.finalizes != tc.finalize || f.deletes != tc.cleanup {
+				t.Fatalf("unexpected effects after reopening %s", tc.phase)
+			}
+		})
+	}
+}
+
 func TestRestartDNSAndCleanup(t *testing.T) {
 	f := newFixture(t)
 	f.Submit(t.Context(), f.sub)
@@ -164,10 +227,45 @@ func TestRestartDNSAndCleanup(t *testing.T) {
 	f.view.Status = "valid"
 	f.step(t)
 	f.restart(t)
-	f.step(t)
+	f.cleanupFailure = true
+	if _, err := f.Step(t.Context()); err == nil {
+		t.Fatal("cleanup failure ignored")
+	}
 	got, _ := f.Lookup(t.Context(), f.sub.Request.ID)
-	if got.Result.State != "failed" || len(got.Chain) != 0 || f.deletes != 1 {
+	if got.Result.State != "cleanup_pending" || len(got.Chain) > 0 {
+		t.Fatal("released before cleanup")
+	}
+	f.restart(t)
+	f.cleanupFailure = false
+	f.step(t)
+	got, _ = f.Lookup(t.Context(), f.sub.Request.ID)
+	if got.Result.State != "failed" || len(got.Chain) != 0 || f.deletes != 2 {
 		t.Fatal("invalid chain released or orphan TXT")
+	}
+}
+
+func TestNoEffectsWithoutEvidence(t *testing.T) {
+	f := newFixture(t)
+	f.Submit(t.Context(), f.sub)
+	f.caaFailure = true
+	if _, err := f.Step(t.Context()); err == nil || f.newOrders != 0 {
+		t.Fatal("order without CAA evidence")
+	}
+	f.caaFailure = false
+	f.step(t)
+	f.view.Expires = f.now.Add(3 * time.Second)
+	f.step(t)
+	if f.publishes != 0 {
+		t.Fatal("late publication")
+	}
+	f.view.Expires = f.now.Add(time.Hour)
+	f.revokeOnCheck = true
+	if _, err := f.Step(t.Context()); err == nil || f.confirms != 0 {
+		t.Fatal("confirmation after policy revocation")
+	}
+	f.restart(t)
+	if _, err := f.Step(t.Context()); err == nil || f.confirms != 0 {
+		t.Fatal("restart bypassed policy")
 	}
 }
 

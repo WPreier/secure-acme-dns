@@ -36,10 +36,10 @@ func (i *testIssuer) Submit(_ context.Context, sub protocol.Submission) (protoco
 	if i.down {
 		return protocol.Unavailable("")
 	}
-	return protocol.Result{Reference: sub.Reference, State: "accepted"}, 202
+	return protocol.Result{Reference: sub.Reference, State: "accepted", Updated: sub.Request.At}, 202
 }
 func (i *testIssuer) Lookup(context.Context, string) (protocol.Delivery, int) {
-	return protocol.Delivery{Result: protocol.Result{Reference: i.sub.Reference, State: "accepted"}}, 200
+	return protocol.Delivery{Result: protocol.Result{Reference: i.sub.Reference, State: "accepted", Updated: i.sub.Request.At}}, 200
 }
 func (i *testIssuer) Activate(context.Context, protocol.Receipt) (protocol.Result, int) {
 	panic("unexpected activation")
@@ -104,7 +104,7 @@ func call(t *testing.T, c *http.Client, path, body, contentType string, want int
 	data, err := io.ReadAll(res.Body)
 	var out protocol.Result
 	if err != nil || res.StatusCode != want || res.Header.Get("X-Content-Type-Options") != "nosniff" ||
-		!protocol.JSONContent(res.Header) || jsonstrict.Decode(data, &out, 1024) != nil ||
+		!protocol.JSONContent(res.Header) || jsonstrict.Decode(data, &out, 1024) != nil || !out.Valid() ||
 		bytes.Contains(data, []byte("sensitive-marker")) {
 		t.Fatalf("got HTTP %d, expected %d with closed result", res.StatusCode, want)
 	}
@@ -116,11 +116,50 @@ func call(t *testing.T, c *http.Client, path, body, contentType string, want int
 
 func TestKernelUIDRequired(t *testing.T) {
 	_, issuer, c := unixFixture(t, uint32(os.Geteuid()+1))
-	for _, path := range []string{"/v1/renew", "/v1/orders/" + protocol.NewID(), "/v1/cra-status"} {
-		call(t, c, path, "{}", "application/json", 403)
+	call(t, c, "/v1/renew", "{}", "application/json", 403)
+	for _, path := range []string{"/v1/orders/" + protocol.NewID(), "/v1/cra-status", "/v1/cra-sbom", "/v1/cra-vex"} {
+		call(t, c, path, "", "application/json", 403)
 	}
 	if issuer.calls.Load() != 0 {
 		t.Fatal("unexpected issuer activity")
+	}
+}
+
+func TestSupervisorSocketCanBeReusedButNotSubstituted(t *testing.T) {
+	dir, err := os.MkdirTemp("", "acme-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, Socket)
+	listener, err := Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	f, err := listener.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for range 2 {
+		child, err := Adopt(path, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		child.Close()
+	}
+	if _, err := Adopt(filepath.Join(dir, "other.sock"), f); err == nil {
+		t.Fatal("foreign socket")
+	}
+	if err := os.Chmod(path, 0666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Adopt(path, f); err == nil {
+		t.Fatal("world-writable socket")
+	}
+	if _, err := Client(path); err == nil {
+		t.Fatal("unsafe client connection")
 	}
 }
 

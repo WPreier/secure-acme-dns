@@ -3,15 +3,19 @@
 package dnsserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
+	"syscall"
 	"time"
 
+	"github.com/WPreier/secure-acme-dns/internal/dnswire"
 	"github.com/WPreier/secure-acme-dns/internal/jsonstrict"
 	"github.com/WPreier/secure-acme-dns/internal/policy"
 	"github.com/WPreier/secure-acme-dns/internal/protocol"
@@ -39,12 +43,14 @@ func ValidTXT(s string) bool {
 
 func (z Zone) load() (snapshot, error) {
 	var s snapshot
-	f, err := os.Open(z.Path)
+	f, err := os.OpenFile(z.Path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return s, ErrDNS
 	}
 	defer f.Close()
-	if jsonstrict.Read(f, &s, 8192) != nil || s.Target != z.Profile.Target ||
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) ||
+		!z.Profile.Valid() || jsonstrict.Read(f, &s, 8192) != nil || s.Target != z.Profile.Target ||
 		s.Leases == nil || len(s.Leases) > 32 {
 		return s, ErrDNS
 	}
@@ -108,10 +114,40 @@ func (z Zone) values() ([]string, error) {
 	return slices.Compact(values), nil
 }
 
+func localResolver(addr string) bool {
+	ap, err := netip.ParseAddrPort(addr)
+	return err == nil && ap.Addr() == netip.AddrFrom4([4]byte{127, 0, 0, 1}) && ap.Port() > 1023
+}
+
+// CheckCAA only accepts the one uncompressed authoritative CAA answer
+// emitted by our fixture (ID, question, TTL and single issue value included).
+// It is intentionally not a general Internet CAA tree walk.
+func (z Zone) CheckCAA(ctx context.Context, addr string) error {
+	if !z.Profile.Valid() || !localResolver(addr) {
+		return ErrDNS
+	}
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "udp4", addr)
+	if err != nil {
+		return ErrDNS
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Second))
+	q := dnswire.CAAQuery(z.Profile)
+	if _, err := conn.Write(q); err != nil {
+		return ErrDNS
+	}
+	var reply [512]byte
+	n, err := conn.Read(reply[:])
+	if err != nil || !bytes.Equal(reply[:n], dnswire.Answer(q, false, z.Profile, nil, true)) {
+		return ErrDNS
+	}
+	return nil
+}
+
 // Check observes both the exact CNAME binding and the TXT over the wire.
 // Never fall back to the machine's resolver, even after truncation.
 func (z Zone) Check(ctx context.Context, addr, value string) error {
-	if !ValidTXT(value) {
+	if !ValidTXT(value) || !z.Profile.Valid() || !localResolver(addr) {
 		return ErrDNS
 	}
 	r := net.Resolver{PreferGo: true, StrictErrors: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
