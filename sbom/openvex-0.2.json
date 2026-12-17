@@ -1,8 +1,8 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "urn:secure-acme-dns:lab:0.0.1:vex:1",
+  "@id": "urn:secure-acme-dns:lab:0.0.2:vex:1",
   "author": "secure-acme-dns",
-  "timestamp": "2026-12-16T23:20:38+01:00",
+  "timestamp": "2026-12-17T00:19:28+01:00",
   "version": 1,
   "statements": [
     {
@@ -10,7 +10,7 @@
         "name": "SAD-LAB-001",
         "description": "Die Labor-Snapshots bieten keinen Nachweis gegen Rückkehr zu einem älteren, formal intakten Zustand."
       },
-      "products": [{"@id": "urn:secure-acme-dns:lab:0.0.1"}],
+      "products": [{"@id": "urn:secure-acme-dns:lab:0.0.2"}],
       "status": "affected",
       "status_notes": "Dokumentierte Laborgrenze aus dem Implementierungsplan, lokale Kennung, keine CVE.",
       "action_statement": "Nur frische, isolierte Versuche starten. Keine alten Snapshots als Schreibfreigabe wiederherstellen. Nicht produktiv verwenden."

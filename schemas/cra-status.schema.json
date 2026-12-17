@@ -19,7 +19,7 @@
       "properties": {
         "name": {"const": "secure-acme-dns"},
         "component": {"enum": ["secure-acme-cli", "secure-acme-lab"]},
-        "version": {"const": "0.0.1"},
+        "version": {"const": "0.0.2"},
         "license": {"const": "Apache-2.0"},
         "go_toolchain": {"type": "string", "pattern": "^go[0-9]+\\.[0-9]+\\.[0-9]+$"},
         "cgo_enabled": {"type": "boolean"},

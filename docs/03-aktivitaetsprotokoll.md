@@ -12,6 +12,23 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-17` – Laborsoftware `0.0.2` und Installation auf Debian 13 vorbereitet
+
+- **Umfang:** [Installationsanleitung für Debian 13](07-installation-debian-13.md)
+  mit getrenntem Dienstkonto, lokaler Test-CA, isoliertem systemd-Beispiel,
+  Profilwechsel, Abnahme und Rückbau. Keine Änderung am Ausstellungsablauf.
+- **Versionen:** [`LAB_VERSION`](../LAB_VERSION) von `0.0.1` auf `0.0.2`
+  erhöht, CRA-Schema, SBOM, VEX und Tests angepasst. [`VERSION`](../VERSION)
+  bleibt `0.0.7`. Der vorhandene Git-Tag `v0.0.2` bezeichnet Planungsunterlagen.
+- **Lokal geprüft:** `make check`, Race- und Fuzztests, außerdem Ausstellung,
+  Erneuerung, DNS-Bereinigung und Rückfall mit nginx, Apache und SeDat im
+  netzisolierten Debian-13.8-Userspace. Shell-Beispiele zur Bedienung am
+  lokalen Labor erprobt und die Unit mit `systemd-analyze verify` geprüft.
+- **Grenze:** Kein separat gebootetes Debian-System, keine Installation auf
+  einem Zielrechner, kein Release und keine Verbindung zu einer öffentlichen CA.
+
+---
+
 ## `2026-12-16` – Erste Laborsoftware `0.0.1` (unveröffentlicht)
 
 - **Auftrag:** Wolfgang Preier hat die Codeerstellung für das erste prüfbare

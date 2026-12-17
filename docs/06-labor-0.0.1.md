@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Labor 0.0.1: vom lokalen Auftrag zum ausgelieferten Zertifikat
+# Labor 0.0.1 und 0.0.2: vom lokalen Auftrag zum ausgelieferten Zertifikat
 
 **Ziel:** Ein lokaler Dienst bestellt für sein festes Testprofil ein Zertifikat
 und erneuert es mit einem neuen Schlüssel. Ein zweiter TLS-Client prüft, was
 der Verbraucher tatsächlich ausliefert. Kein öffentlicher DNS-Eintrag, keine
 echte Domain und kein Konto bei einer öffentlichen CA sind dafür nötig.
 
-`0.0.1` ist die [Softwareversion](../LAB_VERSION) dieses Versuchs. Die
+Der in `0.0.1` eingeführte Ablauf gilt unverändert für die
+[Laborsoftware `0.0.2`](../LAB_VERSION). Für die Einrichtung als isolierter
+Testdienst siehe [Installation auf Debian 13](07-installation-debian-13.md).
+Die folgenden Befehle zeigen den direkten Start ohne systemd. Die
 [Dokumentationsversion](../VERSION) bleibt `0.0.7`. Der [Plan v3](05-implementierungsplan-v3.md)
 nennt den ersten Labor-Meilenstein `v0.1.0`. Hier wird dessen technischer
 Kern erprobt, ohne diesen Meilenstein als freigegeben zu erklären oder
@@ -239,7 +242,7 @@ und TLS-Prüfung laufen mit echten Verbrauchern. Fehlende Annahme, verlorene
 Quittungen, Neustartgrenzen, Zeitfehler und voller Speicher werden zusätzlich
 deterministisch in Go-Tests simuliert.
 
-**Nicht Teil von 0.0.1:** öffentliche Delegation, unabhängige zweite DNS-Instanz,
+**Nicht Teil von 0.0.1 oder 0.0.2:** öffentliche Delegation, unabhängige zweite DNS-Instanz,
 DNSSEC, Wildcards, RFC 2136/TSIG, ARI, Eskalationsstufen und harte Ablaufsperre,
 Staging oder Produktion, Pakete, Updateprüfung, Siegeldienst und Freigabe.
 `activated` beschreibt die letzte erfolgreiche Aktivierung, keine laufende

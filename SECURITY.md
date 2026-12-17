@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Sicherheit im Labor 0.0.1
+# Sicherheit im Labor 0.0.2
 
 Nur für isolierte Tests mit synthetischen Namen und einem eigenen Laborbenutzer.
 Die Test-CA und ihre Verwaltungsoberfläche sind **kein öffentlicher Vertrauensanker**.
@@ -22,7 +22,7 @@ Für die erste Einordnung reichen Version, Build-Prüfsumme, betroffener
 Laborbaustein, beobachtete Auswirkung und Zeitpunkt mit Zeitzone. Die
 Projektleitung dokumentiert Eingang und Zuständigkeit, klärt Betroffenheit
 und Abhilfe mit Entwicklung und ggf. Upstream und koordiniert Nutzerhinweise
-sowie die vertrauliche Offenlegung. Keine automatischen Meldungen in 0.0.1.
+sowie die vertrauliche Offenlegung. Das Labor versendet keine automatischen Meldungen.
 
 ## Grenzen und Nachweise
 

@@ -146,7 +146,7 @@ func (s *fixture) checkInfo(t *testing.T) {
 			binary, err := os.ReadFile("../../bin/secure-acme-lab")
 			product, ok := info["product"].(map[string]any)
 			if err != nil || !ok || product["binary_sha256"] != identity.Fingerprint(binary) ||
-				product["component"] != "secure-acme-lab" || product["version"] != "0.0.1" {
+				product["component"] != "secure-acme-lab" || product["version"] != "0.0.2" {
 				t.Fatal("build identity")
 			}
 		} else {

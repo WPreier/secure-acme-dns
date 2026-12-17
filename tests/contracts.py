@@ -89,13 +89,16 @@ def test_messages(validators):
 def test_artifacts(validators):
     cli = "bin/secure-acme-cli"
     version = Path("LAB_VERSION").read_text().strip()
-    assert version == "0.0.1" == run(cli, "version").decode().strip()
+    assert version == "0.0.2" == run(cli, "version").decode().strip()
     assert run("bin/secure-acme-lab", "--version") == run(cli, "version")
     assert b"Labor" in run(cli, "cra-info")
     status = load(run(cli, "cra-info", "--json"))
     validators["cra-status"].validate(status)
-    reject(validators["cra-status"], status | {"profile_id": "web-nginx"})
     product = status["product"]
+    reject(
+        validators["cra-status"], status | {"profile_id": "web-nginx"},
+        status | {"product": product | {"version": "0.0.0"}},
+    )
     assert product["binary_sha256"] == digest(Path(cli).read_bytes())
     assert product["version"] == version and not product["cgo_enabled"]
     assert not status["conformity_seal"]["seal_verified"]
@@ -105,6 +108,7 @@ def test_artifacts(validators):
         assert data == Path("sbom", path).read_bytes() and status[name]["sha256"] == digest(data)
 
     vex = load(run(cli, "vex"))
+    assert vex["@id"] == f"urn:secure-acme-dns:lab:{version}:vex:{vex['version']}"
     assert vex["statements"][0]["products"] == [{"@id": f"urn:secure-acme-dns:lab:{version}"}]
     assert vex["statements"][0]["vulnerability"]["name"] == "SAD-LAB-001"
     assert vex["statements"][0]["status"] == "affected"
