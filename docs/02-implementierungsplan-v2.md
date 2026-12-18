@@ -6,7 +6,10 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Implementierungsplan v2 – `secure-acme-dns`
 
-> **Version:** `0.0.7` (Detail-Referenz harmonisiert mit [Implementierungsplan v3](05-implementierungsplan-v3.md) – Fokus Let’s Encrypt DNS-01, vollständige CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice`, strikte JSON-Verträge & Verbraucherprofile `nginx`/`apache`/`sedat`) · **Stand:** 16.12.2026, Wien (MEZ) · **Lizenz:** [Apache License 2.0](../LICENSE)  
+> **Fachstand:** `0.0.7` vom 16.12.2026, Wien (MEZ) · **[Dokumentation](../VERSION):** `0.0.8` · **Lizenz:** [Apache License 2.0](../LICENSE)
+>
+> Detail-Referenz zum [Implementierungsplan v3](05-implementierungsplan-v3.md): Let’s Encrypt DNS-01, CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice`, strikte JSON-Verträge & Verbraucherprofile `nginx`/`apache`/`sedat`.
+>
 > **Autoren:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author – Architektur, CRA-Konzept & Dokumentation, kein Maintainer)  
 > **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit den Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) sowie den verbindlichen Projektvorgaben vom 13.12.2026 und 15.12.2026.  
 > **Leitprinzipien:** (1) `acme-dns`-Protokoll-DNS-Server funktioniert zuverlässig · (2) Gesicherter Update-Webhook mit exaktem, gehärtetem JSON-Vertrag · (3) Ausschließlich **Let’s Encrypt** mit dem aktuell produktiven **ACME DNS-01**-Protokoll (künftige CA-/Protokolländerungen erst bei Bedarf in der Zukunft) · (4) Vollständige Umsetzung aller geforderten **CRA-Schnittstellen, -Dokumente und -Siegel (EU 2024/2847)** · (5) Minimale Bibliotheksabhängigkeiten (0 CGO) & ausführliche, menschenlesbare Dokumentation.
@@ -323,7 +326,8 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 
 ```text
 secure-acme-dns/
-├── VERSION                         # Zentrale SemVer-Version (aktuell: 0.0.7)
+├── VERSION                         # Dokumentationsversion (0.0.8)
+├── LAB_VERSION                     # Unabhängige Laborversion (0.0.2)
 ├── CHANGELOG.md                    # Chronologische Versionshistorie
 ├── LICENSE                         # Apache License 2.0
 ├── NOTICE                          # Drittanbieter- & Urheberrechtshinweise (CRA/SPDX)

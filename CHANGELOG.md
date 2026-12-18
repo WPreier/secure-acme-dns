@@ -18,8 +18,9 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 - Softwarekennung in `LAB_VERSION`, CRA-Schema, CycloneDX und OpenVEX
   abgeglichen. Die Tests prüfen auch die Dokument-ID des VEX und weisen
   eine abweichende Produktversion zurück.
-- Unveränderter Laborablauf und unveränderte Abhängigkeiten. Der Planstand
-  bleibt `0.0.7`; der bestehende Tag `v0.0.2` gehört zur Planung.
+- Unveränderter Laborablauf und unveränderte Abhängigkeiten. Am
+  [geprüften Labor-Commit](https://github.com/WPreier/secure-acme-dns/commit/8a3c136a2766d86843b0ddf3d32814c99986f149)
+  war der Dokumentationsstand `0.0.7`; der Tag `v0.0.2` gehört zur Planung.
 
 ## Laborsoftware 0.0.1 – unveröffentlicht
 
@@ -35,6 +36,20 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
+
+## [0.0.8] - 2026-12-18
+
+### Hinzugefügt
+- [Produktivkonzept](docs/produktiv-acme-dns.plan.md) für `acme-dns.wmd.at`:
+  Zielarchitektur für DNS-01 mit Let’s Encrypt, lokale Schlüssel, Erneuerung,
+  Ablaufüberwachung, Rückfall, rechtliche Prüfpunkte und offene Entscheidungen.
+- [Eigenständiges Prüfbriefing](docs/pruefbriefing-produktiv.md) mit
+  Abgrenzung des Pebble-Labors, Risiken, Fragen und commitgebundenen Quellen.
+
+### Geändert
+- Nur [Dokumentationsversion](VERSION) von `0.0.7` auf `0.0.8` erhöht,
+  Wegweiser und Versionshinweise angepasst. Die [Laborversion](LAB_VERSION)
+  bleibt `0.0.2`. Kein Software-Release, keine Staging- oder Produktivfreigabe.
 
 ## [0.0.7] - 2026-12-16
 

@@ -12,6 +12,24 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-18` – Dokumentationspatch `0.0.8`: Produktivkonzept und Prüfbriefing
+
+- **Auftrag:** Wolfgang Preier hat die Aufnahme des
+  [Produktivkonzepts](produktiv-acme-dns.plan.md) und des
+  [eigenständigen Prüfbriefings](pruefbriefing-produktiv.md) in die
+  Dokumentation beauftragt. Die unabhängige Gegenprüfung steht aus.
+- **Bezugsstand:** [Commit `8a3c136a2766d86843b0ddf3d32814c99986f149`](https://github.com/WPreier/secure-acme-dns/commit/8a3c136a2766d86843b0ddf3d32814c99986f149).
+  Der mitgeteilte Serverbefund betrifft ausschließlich das isolierte Labor
+  mit Pebble. Er ist kein Nachweis für öffentlichen DNS- oder CA-Betrieb.
+- **Versionen:** Nur [`VERSION`](../VERSION) von `0.0.7` auf `0.0.8`
+  erhöht. [`LAB_VERSION`](../LAB_VERSION) bleibt `0.0.2`. Wegweiser,
+  Laboranleitungen und [Changelog](../CHANGELOG.md) trennen die beiden Stände.
+- **Grenze:** Keine Änderung an Laborsoftware, Server oder DNS. Kein neuer
+  Software-Tag. Externes Staging und Produktivpilot erfordern jeweils eine
+  eigene Freigabe.
+
+---
+
 ## `2026-12-17` – Laborsoftware `0.0.2` und Installation auf Debian 13 vorbereitet
 
 - **Umfang:** [Installationsanleitung für Debian 13](07-installation-debian-13.md)

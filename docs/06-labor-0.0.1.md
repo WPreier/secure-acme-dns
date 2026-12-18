@@ -11,7 +11,10 @@ Der in `0.0.1` eingeführte Ablauf gilt unverändert für die
 [Laborsoftware `0.0.2`](../LAB_VERSION). Für die Einrichtung als isolierter
 Testdienst siehe [Installation auf Debian 13](07-installation-debian-13.md).
 Die folgenden Befehle zeigen den direkten Start ohne systemd. Die
-[Dokumentationsversion](../VERSION) bleibt `0.0.7`. Der [Plan v3](05-implementierungsplan-v3.md)
+[Dokumentationsversion `0.0.8`](../VERSION) ergänzt das
+[Produktivkonzept](produktiv-acme-dns.plan.md) und das
+[Prüfbriefing](pruefbriefing-produktiv.md), ohne den Laborablauf zu ändern.
+Der [Plan v3](05-implementierungsplan-v3.md)
 nennt den ersten Labor-Meilenstein `v0.1.0`. Hier wird dessen technischer
 Kern erprobt, ohne diesen Meilenstein als freigegeben zu erklären oder
 einen bestehenden Tag umzudeuten.
