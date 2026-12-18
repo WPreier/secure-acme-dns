@@ -5,10 +5,13 @@ Copyright 2026 Wolfgang Preier, OpenAI Codex & Antigravity (AI Co-Authors)
 
 # Implementierungsplan v3 für secure-acme-dns
 
-**Stand 16. Dezember 2026 · Dokumentationsversion 0.0.7**  
+**Fachstand 0.0.7 vom 16. Dezember 2026 · [Dokumentationsversion 0.0.8](../VERSION)**
+
 **Autoren:** Wolfgang Preier (Entwickler / Projektleitung), OpenAI Codex (v3-Basis `0.0.4`) & **Antigravity** (AI Co-Author – Scope-Schärfung Let’s Encrypt DNS-01, JSON-Vertragssicherheit, CRA-Paket, `ppc-sealservice` & Verbraucherprofile `0.0.5`–`0.0.7`)
 
 Verbindliche Arbeitsgrundlage für den ersten Implementierungsauftrag. [Zweitprüfung und Begründung](04-zweitpruefung-plan.md) · [Plan v2 mit Detail-Schemas & Repo-Struktur](02-implementierungsplan-v2.md) · [Ausgangsplan mit ausführlicher Betriebs- und Abnahmematrix](secure-acme-dns.plan.md).
+
+Das [Produktivkonzept](produktiv-acme-dns.plan.md) und das [Prüfbriefing](pruefbriefing-produktiv.md) ergänzen diesen Plan als Entscheidungsvorlagen. Sie ändern weder den Laborumfang noch den Freigabestatus.
 
 ## 0. Verbindliche Ziel- & Scope-Grenzen (15.12.2026)
 
