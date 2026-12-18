@@ -12,6 +12,30 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ---
 
+## `2026-12-19` – Dokumentationspatch `0.0.9`: Gegenlese zum Produktivkonzept
+
+- **Auftrag:** Die von Wolfgang Preier angenommene Gegenlese auf Basis von
+  [Dokumentation `0.0.8`](https://github.com/WPreier/secure-acme-dns/commit/e3f404debb5729161a9524afc721b455f0b743ba)
+  in [Produktivkonzept](produktiv-acme-dns.plan.md) und
+  [Prüfbriefing](pruefbriefing-produktiv.md) eingearbeitet.
+- **Pilotvorgaben:** Guard mit Live-SNI-Generationsvergleich, Graceful Drain,
+  externer Überwachung und ausgewiesenem Restrisiko. Unsignierte Zone ohne
+  DS, signierter Snapshot-Push per mTLS an NS1 und NS2, kein Bestätigen bei
+  abweichenden Serials. Profilblockade und quittierte Entsperrung, begrenzte
+  Bereinigung nach Rechteentzug und Aktivierung unabhängig von `cleanup_pending`.
+  Fristen auf ganze Sekunden abrunden; feste Leiter nur für `classic` ab 30 Tagen.
+- **Vorabaufgabe:** NISG-Einstufung sofort klären; bei ursprünglicher
+  Registrierungspflicht spätestens am **4. Jänner 2027** registrieren.
+  Abweichend von v3 sind CRA-Vollnachweis, CE und `ppc-sealservice` nur
+  bei belegter Herstellerrolle ein Gate für `v1.0.0`. Betriebslogs und
+  zugriffsgeschütztes Zuordnungsregister trennen.
+- **Grenzen:** Rechtsträger und konkrete Testdomain bleiben offen.
+  Nur [`VERSION`](../VERSION) auf `0.0.9` erhöht, [Changelog](../CHANGELOG.md)
+  und Versionshinweise nachgeführt. [`LAB_VERSION`](../LAB_VERSION) bleibt
+  `0.0.2`. Kein Software-Tag, kein Server- oder CA-Zugriff, keine Freigabe.
+
+---
+
 ## `2026-12-18` – Dokumentationspatch `0.0.8`: Produktivkonzept und Prüfbriefing
 
 - **Auftrag:** Wolfgang Preier hat die Aufnahme des

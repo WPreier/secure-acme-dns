@@ -6,9 +6,9 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Implementierungsplan v2 – `secure-acme-dns`
 
-> **Fachstand:** `0.0.7` vom 16.12.2026, Wien (MEZ) · **[Dokumentation](../VERSION):** `0.0.8` · **Lizenz:** [Apache License 2.0](../LICENSE)
+> **Fachstand:** `0.0.7` vom 16.12.2026, Wien (MEZ) · **[Dokumentation](../VERSION):** `0.0.9` · **Lizenz:** [Apache License 2.0](../LICENSE)
 >
-> Detail-Referenz zum [Implementierungsplan v3](05-implementierungsplan-v3.md): Let’s Encrypt DNS-01, CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice`, strikte JSON-Verträge & Verbraucherprofile `nginx`/`apache`/`sedat`.
+> Detail-Referenz zum [Implementierungsplan v3](05-implementierungsplan-v3.md): Let’s Encrypt DNS-01, CRA-Schnittstellen/-Dokumente/-Siegel inkl. `ppc-sealservice`, strikte JSON-Verträge & Verbraucherprofile `nginx`/`apache`/`sedat`. Für den ersten Piloten gilt das [Produktivkonzept](produktiv-acme-dns.plan.md); die Kurzzeitklasse aus § 3.4 gehört nicht dazu.
 >
 > **Autoren:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author – Architektur, CRA-Konzept & Dokumentation, kein Maintainer)  
 > **Grundlage:** Konsolidiert [docs/secure-acme-dns.plan.md](secure-acme-dns.plan.md) mit den Korrekturen aus dem [Review-Bericht](01-review-bericht-planbewertung.md) sowie den verbindlichen Projektvorgaben vom 13.12.2026 und 15.12.2026.  
@@ -326,7 +326,7 @@ Die Software setzt **sämtliche** durch den **EU Cyber Resilience Act (VO (EU) 2
 
 ```text
 secure-acme-dns/
-├── VERSION                         # Dokumentationsversion (0.0.8)
+├── VERSION                         # Dokumentationsversion (0.0.9)
 ├── LAB_VERSION                     # Unabhängige Laborversion (0.0.2)
 ├── CHANGELOG.md                    # Chronologische Versionshistorie
 ├── LICENSE                         # Apache License 2.0
