@@ -94,9 +94,10 @@ sudo apt-get --no-install-recommends --no-remove install \
 Den vollständigen Commit aus der Freigabe beziehen. **Nicht `v0.0.2`
 auschecken:** Dieser bestehende Git-Tag bezeichnet eine frühere Planung.
 Das Labor besitzt keinen Release-Tag. [`LAB_VERSION`](../LAB_VERSION) ist
-`0.0.2`. [`VERSION`](../VERSION) bezeichnet nur die Dokumentation: `0.0.8`
-für diese Fassung, `0.0.7` am [ursprünglich geprüften Labor-Commit](https://github.com/WPreier/secure-acme-dns/commit/8a3c136a2766d86843b0ddf3d32814c99986f149).
-Der Dokumentationspatch ist keine Installationsfreigabe.
+`0.0.2`. [`VERSION`](../VERSION) bezeichnet nur die Dokumentation: `0.0.9`
+für diese Fassung, `0.0.8` am [vorigen Stand von main](https://github.com/WPreier/secure-acme-dns/commit/e3f404debb5729161a9524afc721b455f0b743ba)
+und `0.0.7` am [ursprünglich geprüften Labor-Commit](https://github.com/WPreier/secure-acme-dns/commit/8a3c136a2766d86843b0ddf3d32814c99986f149).
+Keiner der Dokumentationspatches ist eine Installationsfreigabe.
 
 Als Quelle einen geprüften Git-Klon oder ein vollständiges Bundle mit dem
 gewünschten Commit angeben. `https://github.com/WPreier/secure-acme-dns.git`
@@ -118,8 +119,10 @@ test "$(git rev-parse HEAD)" = "$COMMIT"
 test "$(cat LAB_VERSION)" = 0.0.2
 if [[ "$COMMIT" == 8a3c136a2766d86843b0ddf3d32814c99986f149 ]]; then
   test "$(cat VERSION)" = 0.0.7
-else
+elif [[ "$COMMIT" == e3f404debb5729161a9524afc721b455f0b743ba ]]; then
   test "$(cat VERSION)" = 0.0.8
+else
+  test "$(cat VERSION)" = 0.0.9
 fi
 test -z "$(git status --porcelain)"
 ```

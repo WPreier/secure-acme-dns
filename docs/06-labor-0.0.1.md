@@ -11,7 +11,7 @@ Der in `0.0.1` eingeführte Ablauf gilt unverändert für die
 [Laborsoftware `0.0.2`](../LAB_VERSION). Für die Einrichtung als isolierter
 Testdienst siehe [Installation auf Debian 13](07-installation-debian-13.md).
 Die folgenden Befehle zeigen den direkten Start ohne systemd. Die
-[Dokumentationsversion `0.0.8`](../VERSION) ergänzt das
+[Dokumentationsversion `0.0.9`](../VERSION) präzisiert das
 [Produktivkonzept](produktiv-acme-dns.plan.md) und das
 [Prüfbriefing](pruefbriefing-produktiv.md), ohne den Laborablauf zu ändern.
 Der [Plan v3](05-implementierungsplan-v3.md)

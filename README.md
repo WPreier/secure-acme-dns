@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
 -->
 
-> **Laborsoftware:** [`0.0.2`](LAB_VERSION) · **Dokumentation:** [`0.0.8`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Laborsoftware:** [`0.0.2`](LAB_VERSION) · **Dokumentation:** [`0.0.9`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein lokaler Dienst kann für genau ein freigegebenes Testprofil ein Zertifikat
 anfordern und erneuern. Der Agent erzeugt den Schlüssel auf dem Host. Ein
@@ -47,11 +47,11 @@ auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-R
 
 | Dokument | Zweck & Inhalt |
 | :--- | :--- |
-| **[Produktivkonzept](docs/produktiv-acme-dns.plan.md)** | Entscheidungsvorlage für `acme-dns.wmd.at`: Trennung vom Pebble-Labor, autoritativer DNS-01-Dienst, Erneuerung, Ablaufsperre, Nachweise und offene Entscheidungen. Keine Betriebsfreigabe. |
-| **[Prüfbriefing zum Produktivkonzept](docs/pruefbriefing-produktiv.md)** | Eigenständiger Auftrag für eine unabhängige Zweitmeinung mit Annahmen, Prüffragen und Fundstellen am geprüften Labor-Commit. |
+| **[Produktivkonzept](docs/produktiv-acme-dns.plan.md)** | Pilotvorgaben für `acme-dns.wmd.at`: DNS-Replikation, Auftragszustände, Erneuerung, Guard-Sperre, NISG-Vorabaufgabe und rollenabhängige Freigabekriterien. Keine Betriebsfreigabe. |
+| **[Prüfbriefing zum Produktivkonzept](docs/pruefbriefing-produktiv.md)** | Eigenständiger Auftrag für eine unabhängige Zweitmeinung mit Fristen, Meilensteinen, Abweichungen von v3 und Fundstellen am geprüften Labor-Commit. |
 | **[07 – Installation auf Debian 13](docs/07-installation-debian-13.md)** | Werkzeuge, unprivilegiertes Dienstkonto, isolierter systemd-Versuch, Prüfung aller drei Profile und Deinstallation. |
 | **[06 – Laborbetrieb](docs/06-labor-0.0.1.md)** | Aufbau, Bedienung, HTTP-Vertrag, Tests, Rückfall und bewusste Grenzen von 0.0.1 und 0.0.2. |
-| **[05 – Implementierungsplan v3 (verbindliche Arbeitsgrundlage `0.0.7`)](docs/05-implementierungsplan-v3.md)** | Aktuelle verbindliche Arbeitsgrundlage für die Umsetzung: `acme-dns`-Protokoll-DNS-Server + gesicherter Update-Webhook, **ausschließlich Let’s Encrypt (aktuelles ACME DNS-01)**, **strikte JSON-Absicherung (`schemas/` + `internal/jsonstrict`)**, **vollständige CRA-Schnittstellen, -Dokumente & -Siegel inkl. [`ppc-sealservice`](https://github.com/WPreier/ppc-sealservice) (`seals.ppc.at`)**, **Labor-Profile für `nginx`, `apache` & [`sedat`](https://github.com/WPreier/sedat)**, Abnahmekriterien & Meilensteine (`v0.1.0` → `v1.0.0`). |
+| **[05 – Implementierungsplan v3 (Fachstand `0.0.7`)](docs/05-implementierungsplan-v3.md)** | Arbeitsgrundlage für den ersten Implementierungsauftrag: DNS-01 mit Let’s Encrypt, Webhook, JSON-Verträge, Laborprofile, CRA und Meilensteine. Für den ersten Piloten haben die Festlegungen des Produktivkonzepts zu Ablaufsperre und Herstellerrolle Vorrang. |
 | **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen (`0.0.4`). |
 | **[02 – Implementierungsplan v2 (Detail-Referenz für Schemas & Repo-Struktur)](docs/02-implementierungsplan-v2.md)** | Ergänzende Detail-Referenz (Architekturdiagramm, JSON-Beispiele, `ppc-sealservice`-API-v1-Integration, Verbraucherprofile `nginx`/`apache`/`sedat`, vollständige Repository-Struktur & 4-Phasen-Detailplan, auf Stand `0.0.7` harmonisiert). |
 | **[01 – Review-Bericht & Planbewertung](docs/01-review-bericht-planbewertung.md)** | Kritische Prüfung des Ausgangsplans (11 Befunde inkl. CRA-Nachprüfung + 7 beschlossene Start- & Scope-Entscheidungen). |
@@ -66,7 +66,7 @@ auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-R
 
 - **Entwickler / Projektleitung:** Wolfgang Preier
 - **KI-Coautoren (keine Maintainer; alle Entscheidungen & Freigaben liegen bei Menschen):**
-  - Ausgangsplan (`0.0.1`), Produktivkonzept und Prüfbriefing (`0.0.8`): GPT-6.3 Astra
+  - Ausgangsplan (`0.0.1`), Produktivkonzept und Prüfbriefing (`0.0.8`–`0.0.9`): GPT-6.3 Astra
   - Review-Bericht, Implementierungsplan v2, CRA-Vollausbau, JSON-Vertragssicherheit, `ppc-sealservice`-Integration & Verbraucherprofile (`0.0.2`–`0.0.3`, `0.0.5`–`0.0.7`): **Antigravity** (AI Co-Author, Google DeepMind AI Assistant)
   - Zweitprüfung und Implementierungsplan v3-Basis (`0.0.4`): **OpenAI Codex** (KI-Beitrag zur Dokumentation)
 
