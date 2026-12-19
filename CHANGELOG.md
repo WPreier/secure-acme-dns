@@ -37,6 +37,16 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.11] - 2026-12-19
+
+### Hinzugefügt
+- Neues verbindliches Architektur- und Betriebskonzept [docs/konzept.md](docs/konzept.md) für den schlanken, rein internen `acme-dns-service` (Let’s Encrypt DNS-01, zentrale Schlüsselerstellung, Auto-Renew, Web-UI & Webhooks).
+- Archiv-Hinweis [docs/archiv/README.md](docs/archiv/README.md).
+
+### Geändert
+- Alle veralteten Planungs- und Labor-Dokumente (`0.0.1`–`0.0.9`) nach `docs/archiv/` verschoben.
+- [SECURITY.md](SECURITY.md), [NOTICE](NOTICE) und [README.md](README.md) auf den aktuellen Stand `0.0.11` bereinigt (Pebble-/CRA-Altlasten entfernt).
+
 ## [0.0.10] - 2026-12-19
 
 ### Hinzugefügt

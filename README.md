@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-> **Version:** [`0.0.10`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Version:** [`0.0.11`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
