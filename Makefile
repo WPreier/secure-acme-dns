@@ -1,27 +1,15 @@
-# SPDX-License-Identifier: Apache-2.0
+BINARY := acme-dns-service
 
-.PHONY: build check race fuzz integration
-FUZZTIME ?= 10s
+.PHONY: build build-linux test clean
 
 build:
-	@test "$$(go env GOVERSION)" = go1.27.5 || { echo "Go 1.27.5 erforderlich (siehe go.mod und SBOM)"; exit 1; }
-	CGO_ENABLED=0 go build -mod=readonly -trimpath -o bin/ ./cmd/...
-	cd bin && sha256sum secure-acme-cli secure-acme-lab > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt
+	CGO_ENABLED=0 go build -o bin/$(BINARY) ./cmd/acme-dns-service
 
-check: build
-	go mod verify
-	@test -z "$$(gofmt -l assets.go cmd internal tests)" || { gofmt -l assets.go cmd internal tests; exit 1; }
-	go vet -tags integration ./...
-	CGO_ENABLED=0 go test ./...
-	python3 tests/contracts.py
+build-linux:
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/$(BINARY)-linux-amd64 ./cmd/acme-dns-service
 
-race:
-	CGO_ENABLED=1 go test -race ./...
+test:
+	CGO_ENABLED=0 go test -v ./...
 
-fuzz:
-	CGO_ENABLED=0 go test -run='^$$' -fuzz=FuzzRequest -fuzztime=$(FUZZTIME) ./internal/jsonstrict
-	CGO_ENABLED=0 go test -run='^$$' -fuzz=FuzzAnswer -fuzztime=$(FUZZTIME) ./internal/dnswire
-
-# Fixed loopback ports; never run these packages concurrently or from cache.
-integration: build
-	CGO_ENABLED=0 go test -tags integration -p 1 -count=1 -timeout=4m -v ./internal/consumer ./tests/integration
+clean:
+	rm -rf bin

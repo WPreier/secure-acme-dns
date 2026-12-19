@@ -1,0 +1,495 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package acmeclient
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/miekg/dns"
+	"golang.org/x/crypto/acme"
+
+	"github.com/WPreier/secure-acme-dns/internal/config"
+	"github.com/WPreier/secure-acme-dns/internal/dns01"
+	"github.com/WPreier/secure-acme-dns/internal/store"
+	"github.com/WPreier/secure-acme-dns/internal/webhook"
+)
+
+// Manager handles Let's Encrypt DNS-01 issuance, auto-renewal, CNAME checks, and webhooks.
+type Manager struct {
+	cfg      config.Config
+	store    *store.Store
+	dns      *dns01.Server
+	webhooks *webhook.Sender
+
+	clientMu sync.Mutex
+	client   *acme.Client
+
+	inFlightMu sync.Mutex
+	inFlight   map[string]bool
+}
+
+// NewManager creates a new ACME certificate manager.
+func NewManager(cfg config.Config, st *store.Store, dnsSrv *dns01.Server, wh *webhook.Sender) *Manager {
+	return &Manager{
+		cfg:      cfg,
+		store:    st,
+		dns:      dnsSrv,
+		webhooks: wh,
+		inFlight: make(map[string]bool),
+	}
+}
+
+// ChallengeTarget returns the delegated FQDN for a domain's subdomain label.
+func (m *Manager) ChallengeTarget(subdomain string) string {
+	return dns.Fqdn(strings.ToLower(subdomain) + "." + strings.TrimSuffix(m.cfg.Zone, "."))
+}
+
+// ChallengeRecordName returns the _acme-challenge.<domain> name for a domain.
+func ChallengeRecordName(domain string) string {
+	d := strings.TrimPrefix(strings.ToLower(strings.TrimSuffix(domain, ".")), "*.")
+	return dns.Fqdn("_acme-challenge." + d)
+}
+
+func (m *Manager) getClient(ctx context.Context) (*acme.Client, error) {
+	m.clientMu.Lock()
+	defer m.clientMu.Unlock()
+	if m.client != nil {
+		return m.client, nil
+	}
+
+	keyPath := filepath.Join(m.store.DataDir(), fmt.Sprintf("account-%s.key", m.cfg.ACMEEnv))
+	key, err := loadOrCreateKey(keyPath)
+	if err != nil {
+		return nil, fmt.Errorf("acme account key: %w", err)
+	}
+
+	c := &acme.Client{
+		Key:          key,
+		DirectoryURL: m.cfg.DirectoryURL(),
+		UserAgent:    "acme-dns-service/1.0",
+	}
+
+	acct := &acme.Account{}
+	if m.cfg.ACMEEmail != "" {
+		acct.Contact = []string{"mailto:" + m.cfg.ACMEEmail}
+	}
+	if _, err := c.Register(ctx, acct, acme.AcceptTOS); err != nil {
+		if !errors.Is(err, acme.ErrAccountAlreadyExists) {
+			return nil, fmt.Errorf("register acme account (%s): %w", m.cfg.ACMEEnv, err)
+		}
+	}
+
+	m.client = c
+	return c, nil
+}
+
+// IssueOrRenew issues or renews the certificate for domainID via Let's Encrypt DNS-01.
+func (m *Manager) IssueOrRenew(ctx context.Context, domainID string) error {
+	rec, err := m.store.Get(domainID)
+	if err != nil {
+		return err
+	}
+
+	m.inFlightMu.Lock()
+	if m.inFlight[domainID] {
+		m.inFlightMu.Unlock()
+		return fmt.Errorf("Erneuerung für %s läuft bereits", rec.Domain)
+	}
+	m.inFlight[domainID] = true
+	m.inFlightMu.Unlock()
+	defer func() {
+		m.inFlightMu.Lock()
+		delete(m.inFlight, domainID)
+		m.inFlightMu.Unlock()
+	}()
+
+	_ = m.store.Update(domainID, func(d *store.DomainRecord) {
+		d.Status = "renewing"
+		d.LastError = ""
+	})
+	m.store.Log("INFO", rec.Domain, fmt.Sprintf("Starte DNS-01 Ausstellung (%s)", m.cfg.ACMEEnv))
+
+	err = m.runOrder(ctx, rec)
+	if err != nil {
+		_ = m.store.Update(domainID, func(d *store.DomainRecord) {
+			d.Status = "error"
+			d.LastError = err.Error()
+		})
+		m.store.Log("ERROR", rec.Domain, fmt.Sprintf("Fehler: %v", err))
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
+	client, err := m.getClient(ctx)
+	if err != nil {
+		return err
+	}
+
+	names := rec.AllNames()
+	order, err := client.AuthorizeOrder(ctx, acme.DomainIDs(names...))
+	if err != nil {
+		return fmt.Errorf("ACME AuthorizeOrder: %w", err)
+	}
+
+	targetFQDN := m.ChallengeTarget(rec.Subdomain)
+
+	// Publish all required DNS-01 challenges, and ensure cleanup on exit.
+	type activeChal struct {
+		authzURL string
+		chal     *acme.Challenge
+		domain   string
+		txtVal   string
+	}
+	var toValidate []activeChal
+	defer func() {
+		for _, ac := range toValidate {
+			m.dns.RemoveTXT(targetFQDN, ac.txtVal)
+		}
+	}()
+
+	for _, authzURL := range order.AuthzURLs {
+		authz, err := client.GetAuthorization(ctx, authzURL)
+		if err != nil {
+			return fmt.Errorf("ACME GetAuthorization: %w", err)
+		}
+		if authz.Status == acme.StatusValid {
+			continue
+		}
+		var dnsChal *acme.Challenge
+		for _, ch := range authz.Challenges {
+			if ch.Type == "dns-01" {
+				dnsChal = ch
+				break
+			}
+		}
+		if dnsChal == nil {
+			return fmt.Errorf("keine dns-01 Challenge für %s erhalten", authz.Identifier.Value)
+		}
+		txtVal, err := client.DNS01ChallengeRecord(dnsChal.Token)
+		if err != nil {
+			return fmt.Errorf("DNS01ChallengeRecord: %w", err)
+		}
+		if err := m.dns.AddTXT(targetFQDN, txtVal); err != nil {
+			return fmt.Errorf("TXT setzen: %w", err)
+		}
+		toValidate = append(toValidate, activeChal{
+			authzURL: authzURL,
+			chal:     dnsChal,
+			domain:   authz.Identifier.Value,
+			txtVal:   txtVal,
+		})
+	}
+
+	// Wait briefly until public resolver sees the TXT via CNAME (best-effort, max 45s).
+	for _, ac := range toValidate {
+		m.store.Log("INFO", rec.Domain, fmt.Sprintf("TXT veröffentlicht unter %s, warte auf DNS-Sichtbarkeit", targetFQDN))
+		if err := m.waitForDNS(ctx, ChallengeRecordName(ac.domain), ac.txtVal, 45*time.Second); err != nil {
+			m.store.Log("WARN", rec.Domain, fmt.Sprintf("Externe DNS-Vorprüfung unvollständig (%v), versuche Let's Encrypt trotzdem", err))
+		}
+		if _, err := client.Accept(ctx, ac.chal); err != nil {
+			return fmt.Errorf("ACME Accept (%s): %w", ac.domain, err)
+		}
+		if _, err := client.WaitAuthorization(ctx, ac.authzURL); err != nil {
+			return fmt.Errorf("ACME WaitAuthorization (%s): %w", ac.domain, err)
+		}
+	}
+
+	// Generate fresh ECDSA P-256 key & CSR.
+	certKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return fmt.Errorf("Schlüssel erzeugen: %w", err)
+	}
+	csrTemplate := &x509.CertificateRequest{
+		Subject:  pkix.Name{CommonName: names[0]},
+		DNSNames: names,
+	}
+	csrDER, err := x509.CreateCertificateRequest(rand.Reader, csrTemplate, certKey)
+	if err != nil {
+		return fmt.Errorf("CSR erzeugen: %w", err)
+	}
+
+	order, err = client.WaitOrder(ctx, order.URI)
+	if err != nil {
+		return fmt.Errorf("ACME WaitOrder: %w", err)
+	}
+
+	derChain, _, err := client.CreateOrderCert(ctx, order.FinalizeURL, csrDER, true)
+	if err != nil {
+		return fmt.Errorf("ACME CreateOrderCert: %w", err)
+	}
+	if len(derChain) == 0 {
+		return fmt.Errorf("leere Zertifikatskette von Let's Encrypt erhalten")
+	}
+
+	leaf, err := x509.ParseCertificate(derChain[0])
+	if err != nil {
+		return fmt.Errorf("Zertifikat parsen: %w", err)
+	}
+
+	var chainPEM []byte
+	for _, der := range derChain {
+		chainPEM = append(chainPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(certKey)
+	if err != nil {
+		return fmt.Errorf("Schlüssel kodieren: %w", err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	if err := m.store.SaveCertFiles(rec.ID, chainPEM, keyPEM); err != nil {
+		return fmt.Errorf("Zertifikatsdateien speichern: %w", err)
+	}
+
+	now := time.Now().UTC()
+	serialHex := fmt.Sprintf("%X", leaf.SerialNumber)
+	issuerCN := leaf.Issuer.CommonName
+
+	_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
+		d.Status = "valid"
+		d.NotBefore = leaf.NotBefore.UTC()
+		d.NotAfter = leaf.NotAfter.UTC()
+		d.Serial = serialHex
+		d.Issuer = issuerCN
+		d.LastRenewedAt = now
+		d.LastError = ""
+	})
+	m.store.Log("INFO", rec.Domain, fmt.Sprintf("Zertifikat erfolgreich ausgestellt (gültig bis %s, Aussteller: %s)",
+		leaf.NotAfter.UTC().Format("2006-01-02 15:04 UTC"), issuerCN))
+
+	// Fire outgoing app webhook if configured.
+	updated, err := m.store.Get(rec.ID)
+	if err == nil && updated.WebhookURL != "" {
+		m.notifyWebhook(ctx, updated, "cert.renewed", chainPEM, keyPEM)
+	}
+	return nil
+}
+
+// TestWebhook sends a test webhook for domainID (with current cert bundle if available).
+func (m *Manager) TestWebhook(ctx context.Context, domainID string) error {
+	rec, err := m.store.Get(domainID)
+	if err != nil {
+		return err
+	}
+	if rec.WebhookURL == "" {
+		return fmt.Errorf("keine Webhook-URL für %s konfiguriert", rec.Domain)
+	}
+	chainPEM, keyPEM, _ := m.store.ReadCertFiles(rec.ID)
+	if err := m.webhooks.Send(ctx, rec, "cert.test", chainPEM, keyPEM); err != nil {
+		_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
+			d.LastWebhookAt = time.Now().UTC()
+			d.LastWebhookStatus = "Fehler: " + err.Error()
+		})
+		m.store.Log("ERROR", rec.Domain, fmt.Sprintf("Test-Webhook fehlgeschlagen: %v", err))
+		return err
+	}
+	_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
+		d.LastWebhookAt = time.Now().UTC()
+		d.LastWebhookStatus = "OK (Test)"
+	})
+	m.store.Log("INFO", rec.Domain, "Test-Webhook erfolgreich zugestellt")
+	return nil
+}
+
+func (m *Manager) notifyWebhook(ctx context.Context, rec store.DomainRecord, event string, chainPEM, keyPEM []byte) {
+	if err := m.webhooks.Send(ctx, rec, event, chainPEM, keyPEM); err != nil {
+		_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
+			d.LastWebhookAt = time.Now().UTC()
+			d.LastWebhookStatus = "Fehler: " + err.Error()
+		})
+		m.store.Log("WARN", rec.Domain, fmt.Sprintf("Webhook fehlgeschlagen: %v", err))
+		return
+	}
+	_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
+		d.LastWebhookAt = time.Now().UTC()
+		d.LastWebhookStatus = "OK"
+	})
+	m.store.Log("INFO", rec.Domain, "App-Webhook erfolgreich benachrichtigt")
+}
+
+// CNAMECheckResult describes the outcome of a public DNS CNAME check.
+type CNAMECheckResult struct {
+	OK             bool   `json:"ok"`
+	ChallengeName  string `json:"challenge_name"`
+	ExpectedTarget string `json:"expected_target"`
+	ActualTarget   string `json:"actual_target,omitempty"`
+	Message        string `json:"message"`
+}
+
+// CheckCNAME verifies that _acme-challenge.<domain> points via CNAME to <subdomain>.<zone>.
+func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckResult, error) {
+	rec, err := m.store.Get(domainID)
+	if err != nil {
+		return CNAMECheckResult{}, err
+	}
+	chalName := ChallengeRecordName(rec.Domain)
+	expected := m.ChallengeTarget(rec.Subdomain)
+
+	res := CNAMECheckResult{
+		ChallengeName:  chalName,
+		ExpectedTarget: expected,
+	}
+
+	c := &dns.Client{Timeout: 5 * time.Second}
+	msg := new(dns.Msg)
+	msg.SetQuestion(chalName, dns.TypeCNAME)
+	msg.RecursionDesired = true
+
+	reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
+	if err != nil {
+		res.Message = fmt.Sprintf("DNS-Abfrage fehlgeschlagen: %v", err)
+		return res, nil
+	}
+
+	for _, ans := range reply.Answer {
+		if cn, ok := ans.(*dns.CNAME); ok {
+			res.ActualTarget = strings.ToLower(cn.Target)
+			if res.ActualTarget == expected {
+				res.OK = true
+				res.Message = "CNAME ist korrekt eingerichtet."
+				return res, nil
+			}
+			res.Message = fmt.Sprintf("CNAME zeigt auf %s statt %s.", res.ActualTarget, expected)
+			return res, nil
+		}
+	}
+
+	res.Message = fmt.Sprintf("Kein CNAME gefunden. Bitte setze: %s CNAME %s", chalName, expected)
+	return res, nil
+}
+
+func (m *Manager) waitForDNS(ctx context.Context, chalName, expectedTXT string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	c := &dns.Client{Timeout: 4 * time.Second}
+
+	for time.Now().Before(deadline) {
+		msg := new(dns.Msg)
+		msg.SetQuestion(chalName, dns.TypeTXT)
+		msg.RecursionDesired = true
+
+		reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
+		if err == nil {
+			for _, ans := range reply.Answer {
+				if txt, ok := ans.(*dns.TXT); ok {
+					for _, v := range txt.Txt {
+						if v == expectedTXT {
+							return nil
+						}
+					}
+				}
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return fmt.Errorf("TXT-Wert nach %s nicht über %s sichtbar", timeout, m.cfg.PropagationResolver)
+}
+
+// NeedsRenewal returns true if the domain has no valid cert or is within the renewal window.
+func NeedsRenewal(rec store.DomainRecord, now time.Time, renewBeforeDays int) bool {
+	if rec.NotAfter.IsZero() {
+		return true
+	}
+	remaining := rec.NotAfter.Sub(now)
+	if remaining <= 0 {
+		return true
+	}
+	threshold := time.Duration(renewBeforeDays) * 24 * time.Hour
+	if !rec.NotBefore.IsZero() && rec.NotAfter.After(rec.NotBefore) {
+		lifetime := rec.NotAfter.Sub(rec.NotBefore)
+		third := lifetime / 3
+		if third < threshold {
+			threshold = third
+		}
+	}
+	return remaining <= threshold
+}
+
+// StartScheduler runs periodic automatic renewals in the background until ctx is cancelled.
+func (m *Manager) StartScheduler(ctx context.Context) {
+	interval := time.Duration(m.cfg.CheckIntervalHours) * time.Hour
+	go func() {
+		// Short startup delay so DNS and HTTP are up first.
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(15 * time.Second):
+		}
+		m.checkAll(ctx)
+
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				m.checkAll(ctx)
+			}
+		}
+	}()
+}
+
+func (m *Manager) checkAll(ctx context.Context) {
+	now := time.Now().UTC()
+	for _, rec := range m.store.List() {
+		if ctx.Err() != nil {
+			return
+		}
+		if NeedsRenewal(rec, now, m.cfg.RenewBeforeDays) {
+			log.Printf("[scheduler] Erneuerung fällig für %s (%s)", rec.Domain, rec.ID)
+			reqCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+			if err := m.IssueOrRenew(reqCtx, rec.ID); err != nil {
+				log.Printf("[scheduler] Fehler bei %s: %v", rec.Domain, err)
+			}
+			cancel()
+		}
+	}
+}
+
+func loadOrCreateKey(path string) (*ecdsa.PrivateKey, error) {
+	data, err := os.ReadFile(path)
+	if err == nil {
+		block, _ := pem.Decode(data)
+		if block == nil {
+			return nil, fmt.Errorf("invalid PEM in %s", path)
+		}
+		return x509.ParseECPrivateKey(block.Bytes)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	if err := os.WriteFile(path, pemBytes, 0o600); err != nil {
+		return nil, err
+	}
+	return key, nil
+}

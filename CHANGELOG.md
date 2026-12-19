@@ -37,6 +37,19 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.10] - 2026-12-19
+
+### Hinzugefügt
+- Schlanker, eigenständiger **ACME DNS-01 Service** (`cmd/acme-dns-service`) als einzelnes Go-Binary für den internen Betrieb mit **Let’s Encrypt** (Staging & Produktion).
+- Autoritativer DNS-01 Responder (`internal/dns01`, `github.com/miekg/dns`) für UDP & TCP Port 53 (SOA, NS, dynamische parallele TXT-Werte, 0x20-Case-Preservation, NXDOMAIN/NODATA, keine Rekursion).
+- Automatische Zertifikats- und Schlüsselerstellung (ECDSA P-256) sowie Hintergrund-Erneuerung über das offizielle Go-Paket `golang.org/x/crypto/acme` (`internal/acmeclient`), mit atomarem JSON-/PEM-Speicher (`internal/store`).
+- Interne Webseite (`internal/web`, `go:embed`, optional Basic Auth) mit Domain-Verwaltung, CNAME-Prüfung, Ein-Klick-Erneuerung, PEM-Download und Live-Protokoll.
+- Eingehende REST-API (`/api/v1/certs/...`, Bearer-Token) und ausgehende signierte App-Webhooks (`internal/webhook`, `X-Signature-256` HMAC-SHA256 inkl. `fullchain_pem` & `privkey_pem`).
+- Deployment-Vorlagen (`config.example.json`, `deploy/acme-dns-service.service`), CI-Workflow (`.github/workflows/ci.yml`) und aktualisiertes `README.md` / `Makefile`.
+
+### Entfernt
+- Komplettes Pebble-Labor (`cmd/secure-acme-lab`, `cmd/secure-acme-cli`, alte `internal/*`-Pakete, `tests/`, `schemas/`, `sbom/`, `assets.go`, `LAB_VERSION`, `.github/workflows/labor.yml`, `docs/06-labor-0.0.1.md`, `docs/07-installation-debian-13.md`).
+
 ## [0.0.9] - 2026-12-19
 
 ### Geändert

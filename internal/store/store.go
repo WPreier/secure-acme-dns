@@ -1,202 +1,336 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package store implements a bounded, single-writer snapshot on a local Linux
-// filesystem. A checksum detects corruption, not a malicious rollback.
 package store
 
 import (
-	"crypto/sha256"
-	"encoding/json/v2"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 	"sync"
-	"syscall"
-
-	"github.com/WPreier/secure-acme-dns/internal/jsonstrict"
-	"golang.org/x/sys/unix"
+	"time"
 )
 
-const maxSize = 2 << 20
+var (
+	ErrNotFound = errors.New("domain not found")
+	ErrExists   = errors.New("domain id already exists")
+	slugRe      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+)
 
-var ErrState = errors.New("state unavailable")
-
-// Atomic replaces a file only after its entire content has reached disk.
-// Callers must treat a failed directory sync as an uncertain outcome.
-func Atomic(path string, data []byte) error {
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	tmp, err := os.CreateTemp(dir.Name(), ".pending-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.Write(data); err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return err
-	}
-	return dir.Sync()
+// DomainRecord holds configuration and certificate state for one managed certificate.
+type DomainRecord struct {
+	ID                string    `json:"id"`
+	Domain            string    `json:"domain"`
+	SANs              []string  `json:"sans,omitempty"`
+	Subdomain         string    `json:"subdomain"`
+	WebhookURL        string    `json:"webhook_url,omitempty"`
+	WebhookSecret     string    `json:"webhook_secret,omitempty"`
+	Status            string    `json:"status"` // pending, renewing, valid, error
+	NotBefore         time.Time `json:"not_before,omitempty"`
+	NotAfter          time.Time `json:"not_after,omitempty"`
+	Serial            string    `json:"serial,omitempty"`
+	Issuer            string    `json:"issuer,omitempty"`
+	LastRenewedAt     time.Time `json:"last_renewed_at,omitempty"`
+	LastError         string    `json:"last_error,omitempty"`
+	LastWebhookAt     time.Time `json:"last_webhook_at,omitempty"`
+	LastWebhookStatus string    `json:"last_webhook_status,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
-func PrivateDir(path string) bool {
-	fi, err := os.Lstat(path)
-	return err == nil && fi.IsDir() && fi.Mode().Perm() == 0700 &&
-		fi.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid())
-}
-
-type envelope struct {
-	Version int    `json:"version"`
-	Digest  string `json:"digest"`
-	Data    []byte `json:"data"`
-}
-
-func encode[T any](v T) (envelope, error) {
-	data, err := json.Marshal(v, json.Deterministic(true))
-	if err != nil || len(data) > maxSize {
-		return envelope{}, ErrState
+// AllNames returns the primary domain plus any extra SANs without duplicates.
+func (d DomainRecord) AllNames() []string {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(n string) {
+		n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
 	}
-	return envelope{1, fmt.Sprintf("%x", sha256.Sum256(data)), data}, nil
+	add(d.Domain)
+	for _, s := range d.SANs {
+		add(s)
+	}
+	return out
 }
 
-func persist(path string, e envelope) error {
-	data, err := json.Marshal(e)
+// LogEntry records a human-readable internal event for the web dashboard.
+type LogEntry struct {
+	Time    time.Time `json:"time"`
+	Level   string    `json:"level"` // INFO, WARN, ERROR
+	Domain  string    `json:"domain,omitempty"`
+	Message string    `json:"message"`
+}
+
+type stateFile struct {
+	Domains map[string]*DomainRecord `json:"domains"`
+	Logs    []LogEntry               `json:"logs"`
+}
+
+// Store persists managed domains, certificates, and recent log entries on disk.
+type Store struct {
+	mu      sync.RWMutex
+	dataDir string
+	state   stateFile
+}
+
+// Open initializes the data directory and loads existing state if present.
+func Open(dataDir string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Join(dataDir, "certs"), 0o700); err != nil {
+		return nil, fmt.Errorf("create data dir: %w", err)
+	}
+	s := &Store{
+		dataDir: dataDir,
+		state: stateFile{
+			Domains: make(map[string]*DomainRecord),
+		},
+	}
+	path := s.statePath()
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return nil, fmt.Errorf("read state: %w", err)
 	}
-	return Atomic(path, data)
-}
-
-// Init is a separate bootstrap operation. Open never creates a missing state.
-func Init[T any](dir string, initial T) error {
-	e, err := encode(initial)
-	if err != nil {
-		return err
+	if err := json.Unmarshal(data, &s.state); err != nil {
+		return nil, fmt.Errorf("parse state: %w", err)
 	}
-	if err := os.Mkdir(dir, 0700); err != nil {
-		return err
-	}
-	if err := persist(filepath.Join(dir, "state.json"), e); err != nil {
-		return err
-	}
-	parent, err := os.Open(filepath.Dir(dir))
-	if err != nil {
-		return err
-	}
-	defer parent.Close()
-	return parent.Sync()
-}
-
-type Store[T any] struct {
-	mu       sync.Mutex
-	lock     *os.File
-	path     string
-	digest   string
-	commit   func(string, envelope) error
-	validate func(T) bool
-	broken   bool
-}
-
-func Open[T any](dir string, validate func(T) bool) (*Store[T], error) {
-	if !PrivateDir(dir) {
-		return nil, ErrState
-	}
-	// Lock the directory inode: state.json itself is replaced on every change.
-	lock, err := os.Open(dir)
-	if err != nil {
-		return nil, ErrState
-	}
-	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
-		lock.Close()
-		return nil, ErrState
-	}
-	s := &Store[T]{lock: lock, path: filepath.Join(dir, "state.json"), validate: validate, commit: persist}
-	v, err := s.Read()
-	if err != nil || !validate(v) {
-		lock.Close()
-		return nil, ErrState
+	if s.state.Domains == nil {
+		s.state.Domains = make(map[string]*DomainRecord)
 	}
 	return s, nil
 }
 
-func (s *Store[T]) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.broken = true
-	return s.lock.Close()
+func (s *Store) statePath() string {
+	return filepath.Join(s.dataDir, "state.json")
 }
 
-func (s *Store[T]) read() (T, error) {
-	var v T
-	if s.broken {
-		return v, ErrState
-	}
-	// A missing, replaced or rolled-back snapshot must not silently become
-	// writable from an old in-memory copy. This detects changes during this
-	// writer's lifetime, not rollback of the whole workspace before startup.
-	f, err := os.OpenFile(s.path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		s.broken = true
-		return v, ErrState
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	var e envelope
-	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 ||
-		fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || fi.Sys().(*syscall.Stat_t).Nlink != 1 ||
-		jsonstrict.Read(f, &e, maxSize*2) != nil || e.Version != 1 ||
-		fmt.Sprintf("%x", sha256.Sum256(e.Data)) != e.Digest || (s.digest != "" && s.digest != e.Digest) ||
-		jsonstrict.Decode(e.Data, &v, maxSize) != nil {
-		s.broken = true
-		return v, ErrState
-	}
-	s.digest = e.Digest
-	return v, nil
+// DataDir returns the store root directory.
+func (s *Store) DataDir() string { return s.dataDir }
+
+// CertDir returns the directory where fullchain.pem and privkey.pem are stored for id.
+func (s *Store) CertDir(id string) string {
+	return filepath.Join(s.dataDir, "certs", id)
 }
 
-func (s *Store[T]) Read() (T, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.read()
+// FullchainPath returns the path to fullchain.pem for id.
+func (s *Store) FullchainPath(id string) string {
+	return filepath.Join(s.CertDir(id), "fullchain.pem")
 }
 
-// Update hands the callback a private copy and commits only on success. Never
-// hold this lock across network calls. After an ambiguous write, stop writing.
-func (s *Store[T]) Update(change func(*T) error) error {
+// PrivkeyPath returns the path to privkey.pem for id.
+func (s *Store) PrivkeyPath(id string) string {
+	return filepath.Join(s.CertDir(id), "privkey.pem")
+}
+
+// List returns all managed domains sorted by ID.
+func (s *Store) List() []DomainRecord {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]DomainRecord, 0, len(s.state.Domains))
+	for _, d := range s.state.Domains {
+		cp := *d
+		cp.SANs = append([]string(nil), d.SANs...)
+		out = append(out, cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// Get returns a copy of the domain record with the given ID.
+func (s *Store) Get(id string) (DomainRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	d, ok := s.state.Domains[id]
+	if !ok {
+		return DomainRecord{}, ErrNotFound
+	}
+	cp := *d
+	cp.SANs = append([]string(nil), d.SANs...)
+	return cp, nil
+}
+
+// Add registers a new domain record.
+func (s *Store) Add(rec DomainRecord) (DomainRecord, error) {
+	rec.Domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(rec.Domain), "."))
+	if rec.Domain == "" {
+		return rec, fmt.Errorf("domain must not be empty")
+	}
+	if rec.ID == "" {
+		rec.ID = MakeSlug(rec.Domain)
+	} else {
+		rec.ID = strings.ToLower(strings.TrimSpace(rec.ID))
+	}
+	if !slugRe.MatchString(rec.ID) {
+		return rec, fmt.Errorf("invalid id %q (use a-z, 0-9, -)", rec.ID)
+	}
+	if rec.Subdomain == "" {
+		rec.Subdomain = rec.ID
+	} else {
+		rec.Subdomain = strings.ToLower(strings.TrimSpace(rec.Subdomain))
+	}
+	if !slugRe.MatchString(rec.Subdomain) {
+		return rec, fmt.Errorf("invalid subdomain label %q (use a-z, 0-9, -)", rec.Subdomain)
+	}
+	if rec.Status == "" {
+		rec.Status = "pending"
+	}
+	rec.CreatedAt = time.Now().UTC()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v, err := s.read()
-	if err != nil {
+	if _, exists := s.state.Domains[rec.ID]; exists {
+		return rec, ErrExists
+	}
+	cp := rec
+	cp.SANs = append([]string(nil), rec.SANs...)
+	s.state.Domains[rec.ID] = &cp
+	if err := s.saveLocked(); err != nil {
+		delete(s.state.Domains, rec.ID)
+		return rec, err
+	}
+	return rec, nil
+}
+
+// Update modifies an existing domain record atomically via callback.
+func (s *Store) Update(id string, fn func(*DomainRecord)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.state.Domains[id]
+	if !ok {
+		return ErrNotFound
+	}
+	fn(d)
+	return s.saveLocked()
+}
+
+// Delete removes a domain record and its certificate directory.
+func (s *Store) Delete(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Domains[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.state.Domains, id)
+	if err := s.saveLocked(); err != nil {
 		return err
 	}
-	if err := change(&v); err != nil {
-		return err
-	}
-	if !s.validate(v) {
-		return ErrState
-	}
-	e, err := encode(v)
-	if err != nil {
-		return err
-	}
-	if e.Digest == s.digest {
-		return nil
-	}
-	if s.commit(s.path, e) != nil {
-		s.broken = true
-		return ErrState
-	}
-	s.digest = e.Digest
+	_ = os.RemoveAll(s.CertDir(id))
 	return nil
+}
+
+// SaveCertFiles writes fullchain.pem and privkey.pem atomically to disk.
+func (s *Store) SaveCertFiles(id string, fullchainPEM, privkeyPEM []byte) error {
+	dir := s.CertDir(id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := atomicWriteFile(s.FullchainPath(id), fullchainPEM, 0o644); err != nil {
+		return err
+	}
+	if err := atomicWriteFile(s.PrivkeyPath(id), privkeyPEM, 0o600); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ReadCertFiles reads fullchain.pem and privkey.pem for id.
+func (s *Store) ReadCertFiles(id string) (fullchainPEM, privkeyPEM []byte, err error) {
+	fullchainPEM, err = os.ReadFile(s.FullchainPath(id))
+	if err != nil {
+		return nil, nil, err
+	}
+	privkeyPEM, err = os.ReadFile(s.PrivkeyPath(id))
+	if err != nil {
+		return nil, nil, err
+	}
+	return fullchainPEM, privkeyPEM, nil
+}
+
+// Log appends an entry to the internal log ring buffer (max 100 entries).
+func (s *Store) Log(level, domain, msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry := LogEntry{
+		Time:    time.Now().UTC(),
+		Level:   level,
+		Domain:  domain,
+		Message: msg,
+	}
+	s.state.Logs = append([]LogEntry{entry}, s.state.Logs...)
+	if len(s.state.Logs) > 100 {
+		s.state.Logs = s.state.Logs[:100]
+	}
+	_ = s.saveLocked()
+}
+
+// Logs returns the most recent log entries (newest first).
+func (s *Store) Logs() []LogEntry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	cp := make([]LogEntry, len(s.state.Logs))
+	copy(cp, s.state.Logs)
+	return cp
+}
+
+func (s *Store) saveLocked() error {
+	data, err := json.MarshalIndent(s.state, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWriteFile(s.statePath(), data, 0o600)
+}
+
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// MakeSlug derives a safe DNS-label/ID slug from a domain name.
+func MakeSlug(domain string) string {
+	s := strings.ToLower(strings.TrimSpace(domain))
+	s = strings.TrimPrefix(s, "*.")
+	var b strings.Builder
+	lastDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastDash = false
+		} else if !lastDash && b.Len() > 0 {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if len(out) > 63 {
+		out = strings.TrimRight(out[:63], "-")
+	}
+	if out == "" {
+		return "cert"
+	}
+	return out
 }

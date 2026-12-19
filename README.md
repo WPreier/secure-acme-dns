@@ -1,75 +1,103 @@
-# secure-acme-dns
+# acme-dns-service (secure-acme-dns)
 
-<!--
-SPDX-License-Identifier: Apache-2.0
-Copyright 2026 Wolfgang Preier & Antigravity (AI Co-Author)
--->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
-> **Laborsoftware:** [`0.0.2`](LAB_VERSION) · **Dokumentation:** [`0.0.9`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Version:** [`0.0.10`](VERSION) · **Lizenz:** [Apache-2.0](LICENSE)
 
-Ein lokaler Dienst kann für genau ein freigegebenes Testprofil ein Zertifikat
-anfordern und erneuern. Der Agent erzeugt den Schlüssel auf dem Host. Ein
-getrennter Aussteller erledigt ACME DNS-01 mit einem eigenen DNS-Responder.
-Erst nach einem frischen TLS-Handshake mit **nginx, Apache oder SeDat** gilt
-das neue Zertifikat als aktiviert.
+Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
-**Nur für isolierte Labore.** Das Programm nutzt ausschließlich lokales
-Pebble und synthetische Namen unter `.test`. Kein Zugriff auf öffentliche
-CAs, keine Änderung installierter Dienste, kein Release. Der Laborstand ist
-keine Produktionsfreigabe und keine CRA-Konformitätserklärung.
+1. **Eigener autoritativer DNS-01 Responder** (UDP & TCP Port 53, `github.com/miekg/dns`) für deine delegierte Validierungszone (z. B. `acme.wmd.at.`).
+2. **Automatische Let’s-Encrypt-Ausstellung & Erneuerung** (`golang.org/x/crypto/acme`): erzeugt Schlüssel und Zertifikate selbst (ECDSA P-256) und erneuert standardmäßig alle 6 Stunden automatisch alles, was in weniger als 30 Tagen abläuft.
+3. **Interne Webseite** (`http://127.0.0.1:8080`, optional Basic Auth): Übersicht aller Zertifikate, CNAME-Prüfung, Ein-Klick-Erneuerung, Download von `fullchain.pem`/`privkey.pem` und Live-Protokoll.
+4. **Webhooks & REST-API für deine Apps:**
+   - **Ausgehend (Service → App):** Nach jeder erfolgreichen Ausstellung/Erneuerung sendet der Dienst einen signierten `POST` (`X-Signature-256`) inkl. Zertifikat & Schlüssel an deine App-Webhook-URL.
+   - **Eingehend (App → Service):** Apps können per `Bearer`-Token Zertifikate abfragen, erneuern oder als PEM laden.
 
-## Einstieg
+---
 
-**Debian 13 (Trixie):** [Komplettes Labor einrichten und prüfen](docs/07-installation-debian-13.md).
-Der Git-Tag `v0.0.2` gehört zur früheren Planung. Für die Laborsoftware den
-geprüften Commit und `LAB_VERSION` verwenden.
+## Schnellstart auf Debian 13 (`acme-dns.wmd.at`)
 
-Mit Linux, Go 1.27.5 und Make im Projektverzeichnis:
+### 1. Bauen (auf dem Server oder lokal für Linux)
 
 ```sh
-make build
-bin/secure-acme-cli version
-bin/secure-acme-cli cra-info
-CGO_ENABLED=0 go test ./...
+make build-linux
+# ergibt: bin/acme-dns-service-linux-amd64
 ```
 
-Für den ersten vollständigen Durchlauf: [Laboranleitung und Abnahmetest](docs/06-labor-0.0.1.md).
-Sie erklärt die externen Testwerkzeuge, `make integration`, den manuellen
-Auftrag über den Unix-Socket und das Verhalten bei Fehlern. Weitere Hinweise:
-[Sicherheit](SECURITY.md) · [Verträge](schemas/) · [SBOM und VEX](sbom/) · [Fremdlizenzen](NOTICE).
+### 2. Installieren
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin acmedns
+sudo install -m 0755 bin/acme-dns-service-linux-amd64 /usr/local/bin/acme-dns-service
+sudo mkdir -p /etc/acme-dns-service /var/lib/acme-dns-service
+sudo chown acmedns:acmedns /var/lib/acme-dns-service
+sudo cp config.example.json /etc/acme-dns-service/config.json
+sudo chown root:acmedns /etc/acme-dns-service/config.json
+sudo chmod 0640 /etc/acme-dns-service/config.json
+```
+
+Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `api_token`, `ui_user`, `ui_pass`).  
+Zum ersten Test `"acme_env": "staging"` stehen lassen – danach auf `"production"` umstellen.
+
+### 3. Systemd-Dienst aktivieren
+
+```sh
+sudo cp deploy/acme-dns-service.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now acme-dns-service
+sudo journalctl -u acme-dns-service -f
+```
+
+> **Firewall:** Nur **UDP 53** und **TCP 53** öffentlich freigeben. Die Webseite/API (`http_listen`) bleibt auf `127.0.0.1:8080` (oder deiner internen WireGuard/LAN-IP).
 
 ---
 
-## Dokumentation & Wegweiser (Alle Dokumente auf einen Blick)
+## Erste Domain ausstellen (Staging → Produktion)
 
-Die Laboranleitung beschreibt den heutigen Funktionsumfang. Die Pläne enthalten
-auch spätere Ausbaustufen; deren Meilensteinbezeichnungen sind keine Software-Releases.
-
-| Dokument | Zweck & Inhalt |
-| :--- | :--- |
-| **[Produktivkonzept](docs/produktiv-acme-dns.plan.md)** | Pilotvorgaben für `acme-dns.wmd.at`: DNS-Replikation, Auftragszustände, Erneuerung, Guard-Sperre, NISG-Vorabaufgabe und rollenabhängige Freigabekriterien. Keine Betriebsfreigabe. |
-| **[Prüfbriefing zum Produktivkonzept](docs/pruefbriefing-produktiv.md)** | Eigenständiger Auftrag für eine unabhängige Zweitmeinung mit Fristen, Meilensteinen, Abweichungen von v3 und Fundstellen am geprüften Labor-Commit. |
-| **[07 – Installation auf Debian 13](docs/07-installation-debian-13.md)** | Werkzeuge, unprivilegiertes Dienstkonto, isolierter systemd-Versuch, Prüfung aller drei Profile und Deinstallation. |
-| **[06 – Laborbetrieb](docs/06-labor-0.0.1.md)** | Aufbau, Bedienung, HTTP-Vertrag, Tests, Rückfall und bewusste Grenzen von 0.0.1 und 0.0.2. |
-| **[05 – Implementierungsplan v3 (Fachstand `0.0.7`)](docs/05-implementierungsplan-v3.md)** | Arbeitsgrundlage für den ersten Implementierungsauftrag: DNS-01 mit Let’s Encrypt, Webhook, JSON-Verträge, Laborprofile, CRA und Meilensteine. Für den ersten Piloten haben die Festlegungen des Produktivkonzepts zu Ablaufsperre und Herstellerrolle Vorrang. |
-| **[04 – Zweitprüfung des Plans](docs/04-zweitpruefung-plan.md)** | Befunde zu DNS, Webhook, Wiederanlauf, PQC, Bibliotheken und CRA mit Primärquellen (`0.0.4`). |
-| **[02 – Implementierungsplan v2 (Detail-Referenz für Schemas & Repo-Struktur)](docs/02-implementierungsplan-v2.md)** | Ergänzende Detail-Referenz (Architekturdiagramm, JSON-Beispiele, `ppc-sealservice`-API-v1-Integration, Verbraucherprofile `nginx`/`apache`/`sedat`, vollständige Repository-Struktur & 4-Phasen-Detailplan, auf Stand `0.0.7` harmonisiert). |
-| **[01 – Review-Bericht & Planbewertung](docs/01-review-bericht-planbewertung.md)** | Kritische Prüfung des Ausgangsplans (11 Befunde inkl. CRA-Nachprüfung + 7 beschlossene Start- & Scope-Entscheidungen). |
-| **[03 – Aktivitäts- & Entscheidungsprotokoll](docs/03-aktivitaetsprotokoll.md)** | Chronologisches Arbeits- und Änderungsprotokoll aller durchgeführten Prüfungen, Entscheidungen und Releases. |
-| **[Ausgangsplan (Baseline `0.0.1`)](docs/secure-acme-dns.plan.md)** | Ursprünglicher Detailplan (Governance, CA-Laufzeiten, rechtliche Prüfpunkte DSGVO/NISG 2026/CRA, Abnahmematrix). |
-| **[KI-Reviewpaket (Baseline `0.0.1`)](docs/ki-reviewpaket.md)** | Kurzüberblick, offene Diskussionspunkte und ursprünglicher Prüfauftrag zum Ausgangsplan. |
-| **[Changelog](CHANGELOG.md)** | Softwareversion [0.0.2](LAB_VERSION) und bisherige [Dokumentationsversionen](VERSION). |
+1. Interne Webseite öffnen (z. B. per SSH-Tunnel `ssh -L 8080:127.0.0.1:8080 acme-dns.wmd.at` → `http://127.0.0.1:8080`).
+2. Domain eintragen (z. B. `app1.wmd.at`, optional Webhook-URL).
+3. Den angezeigten CNAME einmalig im DNS deiner Domain setzen:
+   ```text
+   _acme-challenge.app1.wmd.at.  CNAME  app1-wmd-at.acme.wmd.at.
+   ```
+4. Im Web-UI auf **„CNAME prüfen“** klicken → wenn OK, auf **„Erneuern“** klicken.
+5. Wenn der Staging-Test klappt: in `/etc/acme-dns-service/config.json` `"acme_env": "production"` setzen, `sudo systemctl restart acme-dns-service`, erneut auf **„Erneuern“** klicken – fertig. Ab jetzt läuft die Erneuerung vollautomatisch.
 
 ---
 
-## Autoren & Rollen
+## API & Webhooks für deine Apps
 
-- **Entwickler / Projektleitung:** Wolfgang Preier
-- **KI-Coautoren (keine Maintainer; alle Entscheidungen & Freigaben liegen bei Menschen):**
-  - Ausgangsplan (`0.0.1`), Produktivkonzept und Prüfbriefing (`0.0.8`–`0.0.9`): GPT-6.3 Astra
-  - Review-Bericht, Implementierungsplan v2, CRA-Vollausbau, JSON-Vertragssicherheit, `ppc-sealservice`-Integration & Verbraucherprofile (`0.0.2`–`0.0.3`, `0.0.5`–`0.0.7`): **Antigravity** (AI Co-Author, Google DeepMind AI Assistant)
-  - Zweitprüfung und Implementierungsplan v3-Basis (`0.0.4`): **OpenAI Codex** (KI-Beitrag zur Dokumentation)
+Alle `/api/v1/...`-Endpunkte erwarten `Authorization: Bearer <api_token>` (sofern `api_token` gesetzt ist).
 
-## Lizenz
+| Methode & Pfad | Funktion |
+|---|---|
+| `GET /api/v1/certs` | Alle Domains & Status als JSON |
+| `POST /api/v1/certs` | Neue Domain anlegen (`{"domain":"app1.wmd.at","webhook_url":"...","webhook_secret":"..."}`) |
+| `GET /api/v1/certs/{id}` | Status einer Domain |
+| `POST /api/v1/certs/{id}/renew` | Erneuerung anstoßen (`?sync=1` wartet bis fertig) |
+| `GET /api/v1/certs/{id}/fullchain.pem` | Aktuelle Zertifikatskette herunterladen |
+| `GET /api/v1/certs/{id}/privkey.pem` | Aktuellen privaten Schlüssel herunterladen |
+| `POST /api/v1/certs/{id}/test-webhook` | Test-Webhook an die App senden |
+| `GET /api/v1/certs/{id}/check-cname` | DNS-CNAME prüfen |
+| `GET /healthz` | Healthcheck (ohne Auth) |
 
-Für die eigenen Projektinhalte einschließlich Dokumentation gilt die [Apache License, Version 2.0](LICENSE) (SPDX: `Apache-2.0`). Fremdkomponenten behalten ihre jeweiligen Lizenzen.
+### Beispiel: Ausgehender Webhook an deine App
+
+Nach jeder Erneuerung sendet der Dienst einen HTTP-`POST` an deine `webhook_url`:
+
+- Header `X-Acme-Event`: `cert.renewed` (oder `cert.test`)
+- Header `X-Signature-256`: `sha256=<HMAC-SHA256-Hex>` (wenn `webhook_secret` gesetzt ist)
+- Body (JSON):
+```json
+{
+  "event": "cert.renewed",
+  "id": "app1-wmd-at",
+  "domain": "app1.wmd.at",
+  "serial": "3A1F...",
+  "not_before": "2026-12-19T00:00:00Z",
+  "not_after": "2027-03-19T00:00:00Z",
+  "fullchain_pem": "-----BEGIN CERTIFICATE-----\n...",
+  "privkey_pem": "-----BEGIN EC PRIVATE KEY-----\n...",
+  "sent_at": "2026-12-19T00:10:00Z"
+}
+```

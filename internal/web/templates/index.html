@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ACME DNS-01 Service</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; color: var(--accent); }
+    .meta { color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 600; letter-spacing: 0.03em;
+    }
+    .badge-prod { background: rgba(34,197,94,0.18); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+    .badge-staging { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+    .badge-valid { background: rgba(34,197,94,0.18); color: #86efac; }
+    .badge-pending, .badge-renewing { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+    .badge-error { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .flash {
+      padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 0.92rem;
+      border: 1px solid var(--border);
+    }
+    .flash-ok { background: rgba(34,197,94,0.12); border-color: rgba(34,197,94,0.4); color: #bbf7d0; }
+    .flash-error { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fecaca; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .stat .val { font-size: 1.5rem; font-weight: 700; }
+    .stat .lbl { font-size: 0.82rem; color: var(--muted); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; margin-bottom: 20px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    code { background: #0b1220; padding: 2px 6px; border-radius: 4px; font-size: 0.82rem; color: #bae6fd; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .actions form { margin: 0; }
+    button, a.btn {
+      display: inline-block; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 500;
+      border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      cursor: pointer; text-decoration: none;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    button.primary:hover { background: #0369a1; color: #fff; }
+    button.danger:hover { border-color: var(--err); color: #fca5a5; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input {
+      width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 0.9rem;
+    }
+    input:focus { outline: none; border-color: var(--accent); }
+    .err-text { color: #fca5a5; font-size: 0.82rem; margin-top: 4px; max-width: 360px; word-break: break-word; }
+    .small { font-size: 0.8rem; color: var(--muted); }
+    .log-list { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; max-height: 300px; overflow-y: auto; }
+    .log-row { padding: 4px 0; border-bottom: 1px solid rgba(51,65,85,0.45); }
+    .lvl-ERROR { color: #fca5a5; font-weight: 600; }
+    .lvl-WARN { color: #fcd34d; font-weight: 600; }
+    .lvl-INFO { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>ACME DNS-01 Service</h1>
+      <div class="meta">Zone: <code>{{.Zone}}</code> · NS: <code>{{.NSHost}}</code> · Auto-Renew alle {{.CheckIntervalHours}}h (ab &lt; {{.RenewBeforeDays}} Tagen)</div>
+    </div>
+    <div>
+      {{if .IsProd}}
+        <span class="badge badge-prod">LET'S ENCRYPT PRODUKTION</span>
+      {{else}}
+        <span class="badge badge-staging">LET'S ENCRYPT STAGING</span>
+      {{end}}
+    </div>
+  </header>
+
+  {{if .Flash}}
+    <div class="flash {{if eq .FlashKind "error"}}flash-error{{else}}flash-ok{{end}}">
+      {{.Flash}}
+    </div>
+  {{end}}
+
+  <div class="stats">
+    <div class="stat"><div class="val">{{.CountTotal}}</div><div class="lbl">Verwaltete Domains</div></div>
+    <div class="stat"><div class="val" style="color:var(--ok)">{{.CountValid}}</div><div class="lbl">Gültige Zertifikate</div></div>
+    <div class="stat"><div class="val" style="color:var(--err)">{{.CountError}}</div><div class="lbl">Mit Fehler</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Zertifikate</h2>
+    {{if not .Domains}}
+      <p class="small">Noch keine Domains angelegt. Unten die erste Domain eintragen.</p>
+    {{else}}
+      <table>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>DNS CNAME (einmalig setzen)</th>
+            <th>Status &amp; Gültigkeit</th>
+            <th>Webhook</th>
+            <th>Aktionen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Domains}}
+          <tr>
+            <td>
+              <strong>{{.Domain}}</strong>
+              <div class="small">ID: <code>{{.ID}}</code>{{if .SANs}} · SANs: {{range .SANs}}<code>{{.}}</code> {{end}}{{end}}</div>
+            </td>
+            <td>
+              <code>{{.ChallengeName}}</code><br>
+              <span class="small">→</span> <code>{{.ExpectedTarget}}</code>
+            </td>
+            <td>
+              <span class="badge badge-{{.Status}}">{{.Status}}</span>
+              {{if .HasCert}}
+                <div class="small">Bis {{.NotAfterStr}} (<strong>{{.DaysLeft}} Tage</strong>)</div>
+                <div class="small">{{.Issuer}}</div>
+              {{end}}
+              {{if .LastError}}
+                <div class="err-text">{{.LastError}}</div>
+              {{end}}
+            </td>
+            <td>
+              {{if .WebhookURL}}
+                <div class="small"><code>{{.WebhookURL}}</code></div>
+                {{if .LastWebhookStatus}}<div class="small">Letzter Lauf: {{.LastWebhookStatus}}</div>{{end}}
+              {{else}}
+                <span class="small">–</span>
+              {{end}}
+            </td>
+            <td>
+              <div class="actions">
+                <form method="post" action="/ui/domains/{{.ID}}/renew"><button class="primary" type="submit">Erneuern</button></form>
+                <a class="btn" href="/ui/domains/{{.ID}}/check-cname">CNAME prüfen</a>
+                {{if .WebhookURL}}
+                  <form method="post" action="/ui/domains/{{.ID}}/test-webhook"><button type="submit">Webhook testen</button></form>
+                {{end}}
+                {{if .HasCert}}
+                  <a class="btn" href="/ui/domains/{{.ID}}/fullchain.pem">fullchain.pem</a>
+                  <a class="btn" href="/ui/domains/{{.ID}}/privkey.pem">privkey.pem</a>
+                {{end}}
+                <form method="post" action="/ui/domains/{{.ID}}/delete" onsubmit="return confirm('Domain {{.Domain}} wirklich löschen?');"><button class="danger" type="submit">Löschen</button></form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <h2>Neue Domain anlegen</h2>
+    <form method="post" action="/ui/domains">
+      <div class="form-grid">
+        <div>
+          <label for="domain">Domain (z. B. app.wmd.at oder *.app.wmd.at)</label>
+          <input id="domain" name="domain" required placeholder="app.wmd.at">
+        </div>
+        <div>
+          <label for="sans">Zusätzliche SANs (optional, Komma-getrennt)</label>
+          <input id="sans" name="sans" placeholder="www.app.wmd.at">
+        </div>
+        <div>
+          <label for="subdomain">CNAME-Label unter {{.Zone}} (optional)</label>
+          <input id="subdomain" name="subdomain" placeholder="automatisch aus Domain">
+        </div>
+        <div>
+          <label for="webhook_url">App-Webhook-URL (optional)</label>
+          <input id="webhook_url" name="webhook_url" type="url" placeholder="https://intern.wmd.at/hooks/cert">
+        </div>
+        <div>
+          <label for="webhook_secret">Webhook HMAC-Secret (optional)</label>
+          <input id="webhook_secret" name="webhook_secret" type="password" placeholder="optionales Secret">
+        </div>
+      </div>
+      <div style="margin-top: 14px;">
+        <button class="primary" type="submit">Domain anlegen</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Letzte Ereignisse</h2>
+    {{if not .Logs}}
+      <p class="small">Noch keine Protokolleinträge.</p>
+    {{else}}
+      <div class="log-list">
+        {{range .Logs}}
+          <div class="log-row">
+            <span class="small">{{.Time.Local.Format "02.01. 15:04:05"}}</span>
+            <span class="lvl-{{.Level}}">[{{.Level}}]</span>
+            {{if .Domain}}<strong>{{.Domain}}</strong>:{{end}}
+            {{.Message}}
+          </div>
+        {{end}}
+      </div>
+    {{end}}
+  </div>
+</div>
+</body>
+</html>
