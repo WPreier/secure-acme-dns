@@ -37,6 +37,15 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.14] - 2026-12-19
+
+### Verbessert
+- **Ausführlicheres Logging im systemd-Journal:**
+  - JSON-Syntaxfehler in `config.json` melden jetzt exakt **Zeile und Spalte**.
+  - HTTP/HTTPS-Zugriffs- und Ablehnungslogs inkl. Quell-IP, Statuscode, Dauer, mTLS-Client-CN und Grund (`ip_not_in_allowed_cidrs`, `invalid_proxy_hmac`).
+  - DNS-01-Logs bei TXT-Publish/Remove und beantworteten TXT-Challenge-Abfragen.
+  - Alle internen Ereignisse (`store.Log`) werden direkt ins Journal gespiegelt.
+
 ## [0.0.13] - 2026-12-19
 
 ### Hinzugefügt

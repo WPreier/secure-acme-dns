@@ -5,6 +5,7 @@ package dns01
 import (
 	"context"
 	"fmt"
+	"log"
 	"net"
 	"strings"
 	"sync"
@@ -62,6 +63,7 @@ func (s *Server) AddTXT(fqdn, value string) error {
 	}
 	s.txt[name] = append(s.txt[name], value)
 	s.serial++
+	log.Printf("[dns01] TXT gesetzt: %s (aktive Werte: %d)", name, len(s.txt[name]))
 	return nil
 }
 
@@ -86,6 +88,7 @@ func (s *Server) RemoveTXT(fqdn, value string) {
 		s.txt[name] = out
 	}
 	s.serial++
+	log.Printf("[dns01] TXT entfernt: %s (verbleibend: %d)", name, len(out))
 }
 
 // LookupTXT returns a copy of currently published TXT values for fqdn.
@@ -198,6 +201,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	// Challenge label queries
 	if len(txtVals) > 0 {
 		if q.Qtype == dns.TypeTXT || q.Qtype == dns.TypeANY {
+			log.Printf("[dns01] TXT-Abfrage beantwortet: %s von %s (%d Wert(e))", lower, w.RemoteAddr(), len(txtVals))
 			for _, v := range txtVals {
 				resp.Answer = append(resp.Answer, txtRR(qname, v))
 			}

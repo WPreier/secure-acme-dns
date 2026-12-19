@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -253,8 +254,13 @@ func (s *Store) ReadCertFiles(id string) (fullchainPEM, privkeyPEM []byte, err e
 	return fullchainPEM, privkeyPEM, nil
 }
 
-// Log appends an entry to the internal log ring buffer (max 100 entries).
+// Log appends an entry to the internal log ring buffer (max 100 entries) and mirrors it to stdout/journal.
 func (s *Store) Log(level, domain, msg string) {
+	if domain != "" {
+		log.Printf("[%s] (%s) %s", level, domain, msg)
+	} else {
+		log.Printf("[%s] %s", level, msg)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry := LogEntry{

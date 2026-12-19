@@ -23,7 +23,7 @@ import (
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
 
-var version = "0.0.13"
+var version = "0.0.14"
 
 func main() {
 	cfgPath := flag.String("config", "config.json", "Pfad zur JSON-Konfigurationsdatei")

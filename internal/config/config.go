@@ -4,6 +4,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -71,6 +72,11 @@ func Load(path string) (Config, error) {
 		return cfg, fmt.Errorf("read config %s: %w", path, err)
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
+		var synErr *json.SyntaxError
+		if errors.As(err, &synErr) {
+			line, col := byteOffsetToLineCol(data, synErr.Offset)
+			return cfg, fmt.Errorf("parse config %s (Zeile %d, Spalte %d): %w", path, line, col, err)
+		}
 		return cfg, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	if err := cfg.NormalizeAndValidate(); err != nil {
@@ -130,4 +136,23 @@ func (c Config) DirectoryURL() string {
 func ensureDot(s string) string {
 	s = strings.TrimSuffix(s, ".")
 	return s + "."
+}
+
+func byteOffsetToLineCol(data []byte, offset int64) (line, col int) {
+	line, col = 1, 1
+	if offset < 0 {
+		return line, col
+	}
+	if int(offset) > len(data) {
+		offset = int64(len(data))
+	}
+	for i := 0; i < int(offset); i++ {
+		if data[i] == '\n' {
+			line++
+			col = 1
+		} else {
+			col++
+		}
+	}
+	return line, col
 }

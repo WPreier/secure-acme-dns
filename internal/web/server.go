@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"math"
 	"net"
 	"net/http"
@@ -63,20 +64,42 @@ func NewServer(cfg config.Config, st *store.Store, mgr *acmeclient.Manager, ca *
 	return s, nil
 }
 
-// Handler returns the root HTTP handler wrapped with optional CIDR allowlist and proxy HMAC check.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+// Handler returns the root HTTP handler wrapped with logging, CIDR allowlist, and optional proxy HMAC.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		clientCN := "-"
+		if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+			clientCN = r.TLS.PeerCertificates[0].Subject.CommonName
+		}
+
 		if len(s.allowedNets) > 0 && !s.isIPAllowed(r.RemoteAddr) {
+			log.Printf("[http] BLOCKED remote=%s method=%s path=%s reason=ip_not_in_allowed_cidrs", r.RemoteAddr, r.Method, r.URL.Path)
 			http.Error(w, "Zugriff von dieser IP-Adresse nicht erlaubt", http.StatusForbidden)
 			return
 		}
 		if s.cfg.ProxyHMACSecret != "" && r.URL.Path != "/healthz" {
 			if !s.verifyProxyHMAC(r) {
+				log.Printf("[http] BLOCKED remote=%s method=%s path=%s reason=invalid_proxy_hmac", r.RemoteAddr, r.Method, r.URL.Path)
 				http.Error(w, "Ungültige Proxy-HMAC-Signatur", http.StatusForbidden)
 				return
 			}
 		}
-		s.mux.ServeHTTP(w, r)
+
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		s.mux.ServeHTTP(rec, r)
+		log.Printf("[http] %d %s %s remote=%s mtls_cn=%s dur=%s",
+			rec.status, r.Method, r.URL.Path, r.RemoteAddr, clientCN, time.Since(start).Round(time.Millisecond))
 	})
 }
 
