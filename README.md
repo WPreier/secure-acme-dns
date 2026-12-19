@@ -6,7 +6,7 @@
 
 Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
-1. **Eigener autoritativer DNS-01 Responder** (UDP & TCP Port 53, `github.com/miekg/dns`) für deine delegierte Validierungszone (z. B. `acme.wmd.at.`).
+1. **Eigener autoritativer DNS-01 Responder** (UDP & TCP Port 53, `github.com/miekg/dns`) für deine delegierte Validierungszone (z. B. `acme.brz.co.at.`).
 2. **Automatische Let’s-Encrypt-Ausstellung & Erneuerung** (`golang.org/x/crypto/acme`): erzeugt Schlüssel und Zertifikate selbst (ECDSA P-256) und erneuert standardmäßig alle 6 Stunden automatisch alles, was in weniger als 30 Tagen abläuft.
 3. **Interne Webseite** (`http://127.0.0.1:8080`, optional Basic Auth): Übersicht aller Zertifikate, CNAME-Prüfung, Ein-Klick-Erneuerung, Download von `fullchain.pem`/`privkey.pem` und Live-Protokoll.
 4. **Webhooks & REST-API für deine Apps:**
@@ -15,7 +15,7 @@ Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den int
 
 ---
 
-## Schnellstart auf Debian 13 (`acme-dns.wmd.at`)
+## Schnellstart auf Debian 13 (`acme-dns.brz.co.at`)
 
 ### 1. Bauen (auf dem Server oder lokal für Linux)
 
@@ -50,11 +50,11 @@ sudo journalctl -u acme-dns-service -f
 
 ## Erste Domain ausstellen (Staging → Produktion)
 
-1. Interne Webseite öffnen (z. B. per SSH-Tunnel `ssh -L 8080:127.0.0.1:8080 acme-dns.wmd.at` → `http://127.0.0.1:8080`).
-2. Domain eintragen (z. B. `app1.wmd.at`, optional Webhook-URL).
+1. Interne Webseite öffnen (z. B. per SSH-Tunnel `ssh -L 8080:127.0.0.1:8080 acme-dns.brz.co.at` → `http://127.0.0.1:8080`).
+2. Domain eintragen (z. B. `app1.brz.co.at`, optional Webhook-URL).
 3. Den angezeigten CNAME einmalig im DNS deiner Domain setzen:
    ```text
-   _acme-challenge.app1.wmd.at.  CNAME  app1-wmd-at.acme.wmd.at.
+   _acme-challenge.app1.brz.co.at.  CNAME  app1-brz-co-at.acme.brz.co.at.
    ```
 4. Im Web-UI auf **„CNAME prüfen“** klicken → wenn OK, auf **„Erneuern“** klicken.
 5. Wenn der Staging-Test klappt: in `/etc/acme-dns-service/config.json` `"acme_env": "production"` setzen, `sudo systemctl restart acme-dns-service`, erneut auf **„Erneuern“** klicken – fertig. Ab jetzt läuft die Erneuerung vollautomatisch.
@@ -68,7 +68,7 @@ Alle `/api/v1/...`-Endpunkte erwarten `Authorization: Bearer <api_token>` (sofer
 | Methode & Pfad | Funktion |
 |---|---|
 | `GET /api/v1/certs` | Alle Domains & Status als JSON |
-| `POST /api/v1/certs` | Neue Domain anlegen (`{"domain":"app1.wmd.at","webhook_url":"...","webhook_secret":"..."}`) |
+| `POST /api/v1/certs` | Neue Domain anlegen (`{"domain":"app1.brz.co.at","webhook_url":"...","webhook_secret":"..."}`) |
 | `GET /api/v1/certs/{id}` | Status einer Domain |
 | `PUT /api/v1/certs/{id}` | `webhook_url` / `webhook_secret` aktualisieren |
 | `POST /api/v1/certs/{id}/renew` | Erneuerung anstoßen (`?sync=1` wartet bis fertig) |
@@ -91,8 +91,8 @@ Nach jeder Erneuerung sendet der Dienst einen HTTP-`POST` an deine `webhook_url`
 ```json
 {
   "event": "cert.renewed",
-  "id": "app1-wmd-at",
-  "domain": "app1.wmd.at",
+  "id": "app1-brz-co-at",
+  "domain": "app1.brz.co.at",
   "serial": "3A1F...",
   "not_before": "2026-12-19T00:00:00Z",
   "not_after": "2027-03-19T00:00:00Z",

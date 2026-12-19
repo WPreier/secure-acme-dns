@@ -37,6 +37,11 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.15] - 2026-12-19
+
+### Geändert
+- Standard-Validierungszone, Nameserver-Hostname, SOA-Adresse, Beispielkonfiguration, Tests und Dokumentation von `wmd.at` auf `brz.co.at` (`acme.brz.co.at.` / `acme-dns.brz.co.at.`) umgestellt.
+
 ## [0.0.14] - 2026-12-19
 
 ### Verbessert

@@ -186,12 +186,12 @@
     <form method="post" action="/ui/domains">
       <div class="form-grid">
         <div>
-          <label for="domain">Domain (z. B. app.wmd.at oder *.app.wmd.at)</label>
-          <input id="domain" name="domain" required placeholder="app.wmd.at">
+          <label for="domain">Domain (z. B. app.brz.co.at oder *.app.brz.co.at)</label>
+          <input id="domain" name="domain" required placeholder="app.brz.co.at">
         </div>
         <div>
           <label for="sans">Zusätzliche SANs (optional, Komma-getrennt)</label>
-          <input id="sans" name="sans" placeholder="www.app.wmd.at">
+          <input id="sans" name="sans" placeholder="www.app.brz.co.at">
         </div>
         <div>
           <label for="subdomain">CNAME-Label unter {{.Zone}} (optional)</label>
@@ -199,7 +199,7 @@
         </div>
         <div>
           <label for="webhook_url">App-Webhook-URL (optional)</label>
-          <input id="webhook_url" name="webhook_url" type="url" placeholder="https://intern.wmd.at/hooks/cert">
+          <input id="webhook_url" name="webhook_url" type="url" placeholder="https://intern.brz.co.at/hooks/cert">
         </div>
         <div>
           <label for="webhook_secret">Webhook HMAC-Secret (optional)</label>

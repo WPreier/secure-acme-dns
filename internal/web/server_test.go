@@ -75,7 +75,7 @@ func TestWebAndAPI(t *testing.T) {
 	}
 
 	// 4. API creates and updates domain
-	body := bytes.NewBufferString(`{"domain":"app1.wmd.at","subdomain":"app1"}`)
+	body := bytes.NewBufferString(`{"domain":"app1.brz.co.at","subdomain":"app1"}`)
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/certs", body)
 	req.RemoteAddr = "127.0.0.1:50000"
 	req.Header.Set("Authorization", "Bearer test-token")
@@ -89,13 +89,13 @@ func TestWebAndAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	updBody := bytes.NewBufferString(`{"webhook_url":"https://intern.wmd.at/hook","webhook_secret":"s3cr3t"}`)
+	updBody := bytes.NewBufferString(`{"webhook_url":"https://intern.brz.co.at/hook","webhook_secret":"s3cr3t"}`)
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/certs/"+created.ID, updBody)
 	req.RemoteAddr = "192.168.191.12:50001"
 	req.Header.Set("Authorization", "Bearer test-token")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "https://intern.wmd.at/hook") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "https://intern.brz.co.at/hook") {
 		t.Fatalf("expected 200 on PUT update, got %d: %s", rec.Code, rec.Body.String())
 	}
 

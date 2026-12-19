@@ -12,8 +12,8 @@ func TestLoadAndValidate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
 	content := `{
-		"zone": "ACME.WMD.AT",
-		"ns_host": "acme-dns.wmd.at",
+		"zone": "ACME.BRZ.CO.AT",
+		"ns_host": "acme-dns.brz.co.at",
 		"data_dir": "/tmp/acme-test",
 		"acme_env": "production"
 	}`
@@ -25,7 +25,7 @@ func TestLoadAndValidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Zone != "acme.wmd.at." || cfg.NSHost != "acme-dns.wmd.at." {
+	if cfg.Zone != "acme.brz.co.at." || cfg.NSHost != "acme-dns.brz.co.at." {
 		t.Fatalf("expected normalized FQDNs, got zone=%q ns=%q", cfg.Zone, cfg.NSHost)
 	}
 	if cfg.DirectoryURL() != LetsEncryptProductionURL {

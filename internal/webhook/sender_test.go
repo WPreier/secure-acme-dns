@@ -34,7 +34,7 @@ func TestWebhookSendAndHMAC(t *testing.T) {
 	sender := NewSender()
 	rec := store.DomainRecord{
 		ID:            "app1",
-		Domain:        "app1.wmd.at",
+		Domain:        "app1.brz.co.at",
 		WebhookURL:    srv.URL,
 		WebhookSecret: secret,
 	}
@@ -42,7 +42,7 @@ func TestWebhookSendAndHMAC(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if gotEvent != "cert.renewed" || gotPayload.Domain != "app1.wmd.at" || gotPayload.FullchainPEM != "CHAIN" || gotPayload.PrivkeyPEM != "KEY" {
+	if gotEvent != "cert.renewed" || gotPayload.Domain != "app1.brz.co.at" || gotPayload.FullchainPEM != "CHAIN" || gotPayload.PrivkeyPEM != "KEY" {
 		t.Fatalf("unexpected webhook payload: event=%q payload=%+v", gotEvent, gotPayload)
 	}
 

@@ -48,10 +48,10 @@ type Config struct {
 // Default returns sensible defaults for a single-host internal deployment.
 func Default() Config {
 	return Config{
-		Zone:                "acme.wmd.at.",
-		NSHost:              "acme-dns.wmd.at.",
+		Zone:                "acme.brz.co.at.",
+		NSHost:              "acme-dns.brz.co.at.",
 		NSIP:                "185.44.54.102",
-		SOAEmail:            "hostmaster.wmd.at.",
+		SOAEmail:            "hostmaster.brz.co.at.",
 		DNSListen:           ":53",
 		HTTPListen:          "127.0.0.1:8080",
 		DataDir:             "/var/lib/acme-dns-service",

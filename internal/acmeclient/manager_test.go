@@ -11,9 +11,9 @@ import (
 
 func TestChallengeRecordName(t *testing.T) {
 	cases := map[string]string{
-		"app1.wmd.at":     "_acme-challenge.app1.wmd.at.",
-		"*.app1.wmd.at":   "_acme-challenge.app1.wmd.at.",
-		"APP1.WMD.AT.":    "_acme-challenge.app1.wmd.at.",
+		"app1.brz.co.at":     "_acme-challenge.app1.brz.co.at.",
+		"*.app1.brz.co.at":   "_acme-challenge.app1.brz.co.at.",
+		"APP1.BRZ.CO.AT.":    "_acme-challenge.app1.brz.co.at.",
 	}
 	for in, want := range cases {
 		if got := ChallengeRecordName(in); got != want {
