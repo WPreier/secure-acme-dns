@@ -20,9 +20,18 @@ import (
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
 
+var version = "0.0.12"
+
 func main() {
 	cfgPath := flag.String("config", "config.json", "Pfad zur JSON-Konfigurationsdatei")
+	showVersion := flag.Bool("version", false, "Version anzeigen und beenden")
 	flag.Parse()
+
+	if *showVersion {
+		log.SetFlags(0)
+		log.Printf("acme-dns-service %s", version)
+		return
+	}
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {

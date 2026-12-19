@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-> **Version:** [`0.0.11`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Version:** [`0.0.12`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
@@ -24,19 +24,15 @@ make build-linux
 # ergibt: bin/acme-dns-service-linux-amd64
 ```
 
-### 2. Installieren
+### 2. Installieren (Ein-Befehl-Skript für Debian 13)
 
 ```sh
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin acmedns
-sudo install -m 0755 bin/acme-dns-service-linux-amd64 /usr/local/bin/acme-dns-service
-sudo mkdir -p /etc/acme-dns-service /var/lib/acme-dns-service
-sudo chown acmedns:acmedns /var/lib/acme-dns-service
-sudo cp config.example.json /etc/acme-dns-service/config.json
-sudo chown root:acmedns /etc/acme-dns-service/config.json
-sudo chmod 0640 /etc/acme-dns-service/config.json
+bash deploy/install-debian13.sh
 ```
 
-Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `api_token`, `ui_user`, `ui_pass`).  
+*(Legt Benutzer `acmedns`, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service` und die systemd-Unit an, überschreibt eine bestehende `config.json` nicht und startet den Dienst direkt.)*
+
+Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `api_token`, `ui_user`, `ui_pass`) und danach `sudo systemctl restart acme-dns-service` ausführen.  
 Zum ersten Test `"acme_env": "staging"` stehen lassen – danach auf `"production"` umstellen.
 
 ### 3. Systemd-Dienst aktivieren
@@ -74,6 +70,7 @@ Alle `/api/v1/...`-Endpunkte erwarten `Authorization: Bearer <api_token>` (sofer
 | `GET /api/v1/certs` | Alle Domains & Status als JSON |
 | `POST /api/v1/certs` | Neue Domain anlegen (`{"domain":"app1.wmd.at","webhook_url":"...","webhook_secret":"..."}`) |
 | `GET /api/v1/certs/{id}` | Status einer Domain |
+| `PUT /api/v1/certs/{id}` | `webhook_url` / `webhook_secret` aktualisieren |
 | `POST /api/v1/certs/{id}/renew` | Erneuerung anstoßen (`?sync=1` wartet bis fertig) |
 | `GET /api/v1/certs/{id}/fullchain.pem` | Aktuelle Zertifikatskette herunterladen |
 | `GET /api/v1/certs/{id}/privkey.pem` | Aktuellen privaten Schlüssel herunterladen |

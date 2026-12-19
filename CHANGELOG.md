@@ -37,6 +37,15 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.12] - 2026-12-19
+
+### Hinzugefügt
+- `-version`-Flag im Binary (`acme-dns-service -version`).
+- `PUT /api/v1/certs/{id}` zum nachträglichen Ändern von `webhook_url` und `webhook_secret` ohne Löschen des Zertifikats.
+- Automatisches 5-Sekunden-Refresh im Web-UI während laufender Erneuerungen sowie vollständige Multi-SAN-CNAME-Anzeige.
+- Ein-Befehl-Installationsskript [deploy/install-debian13.sh](deploy/install-debian13.sh) für Debian 13.
+- Unit-Tests für `internal/config` und `internal/acmeclient` (alle internen Pakete abgedeckt).
+
 ## [0.0.11] - 2026-12-19
 
 ### Hinzugefügt

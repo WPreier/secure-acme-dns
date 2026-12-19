@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if .HasRenewing}}<meta http-equiv="refresh" content="5">{{end}}
   <title>ACME DNS-01 Service</title>
   <style>
     :root {
@@ -137,7 +138,7 @@
               <div class="small">ID: <code>{{.ID}}</code>{{if .SANs}} · SANs: {{range .SANs}}<code>{{.}}</code> {{end}}{{end}}</div>
             </td>
             <td>
-              <code>{{.ChallengeName}}</code><br>
+              {{range .ChallengeNames}}<code>{{.}}</code><br>{{end}}
               <span class="small">→</span> <code>{{.ExpectedTarget}}</code>
             </td>
             <td>

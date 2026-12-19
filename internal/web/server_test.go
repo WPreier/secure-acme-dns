@@ -69,6 +69,16 @@ func TestWebAndAPI(t *testing.T) {
 		t.Fatalf("unexpected CNAME fields: %+v", created)
 	}
 
+	// 3b. API updates webhook URL without deleting domain
+	updBody := bytes.NewBufferString(`{"webhook_url":"https://intern.wmd.at/hook","webhook_secret":"s3cr3t"}`)
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/certs/"+created.ID, updBody)
+	req.Header.Set("Authorization", "Bearer test-token")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "https://intern.wmd.at/hook") {
+		t.Fatalf("expected 200 on PUT update, got %d: %s", rec.Code, rec.Body.String())
+	}
+
 	// 4. Web UI requires Basic Auth and renders dashboard
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	rec = httptest.NewRecorder()

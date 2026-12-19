@@ -77,6 +77,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/certs", s.withAPIAuth(s.handleAPIList))
 	s.mux.HandleFunc("POST /api/v1/certs", s.withAPIAuth(s.handleAPIAdd))
 	s.mux.HandleFunc("GET /api/v1/certs/{id}", s.withAPIAuth(s.handleAPIGet))
+	s.mux.HandleFunc("PUT /api/v1/certs/{id}", s.withAPIAuth(s.handleAPIUpdate))
 	s.mux.HandleFunc("DELETE /api/v1/certs/{id}", s.withAPIAuth(s.handleAPIDelete))
 	s.mux.HandleFunc("POST /api/v1/certs/{id}/renew", s.withAPIAuth(s.handleAPIRenew))
 	s.mux.HandleFunc("GET /api/v1/certs/{id}/check-cname", s.withAPIAuth(s.handleAPICheckCNAME))
@@ -122,7 +123,7 @@ func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 
 type uiDomainView struct {
 	store.DomainRecord
-	ChallengeName  string
+	ChallengeNames []string
 	ExpectedTarget string
 	DaysLeft       int
 	HasCert        bool
@@ -132,6 +133,7 @@ type uiDomainView struct {
 type uiPageData struct {
 	Env                string
 	IsProd             bool
+	HasRenewing        bool
 	Zone               string
 	NSHost             string
 	CheckIntervalHours int
@@ -154,10 +156,20 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	recs := s.store.List()
 	views := make([]uiDomainView, 0, len(recs))
 	validCount, errCount := 0, 0
+	hasRenewing := false
 	for _, rec := range recs {
+		seenChal := make(map[string]bool)
+		var chalNames []string
+		for _, n := range rec.AllNames() {
+			cn := acmeclient.ChallengeRecordName(n)
+			if !seenChal[cn] {
+				seenChal[cn] = true
+				chalNames = append(chalNames, cn)
+			}
+		}
 		v := uiDomainView{
 			DomainRecord:   rec,
-			ChallengeName:  acmeclient.ChallengeRecordName(rec.Domain),
+			ChallengeNames: chalNames,
 			ExpectedTarget: s.manager.ChallengeTarget(rec.Subdomain),
 		}
 		if !rec.NotAfter.IsZero() {
@@ -170,6 +182,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			validCount++
 		case "error":
 			errCount++
+		case "renewing":
+			hasRenewing = true
 		}
 		views = append(views, v)
 	}
@@ -177,6 +191,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	data := uiPageData{
 		Env:                strings.ToUpper(s.cfg.ACMEEnv),
 		IsProd:             s.cfg.ACMEEnv == config.EnvProduction,
+		HasRenewing:        hasRenewing,
 		Zone:               s.cfg.Zone,
 		NSHost:             s.cfg.NSHost,
 		CheckIntervalHours: s.cfg.CheckIntervalHours,
@@ -349,6 +364,35 @@ func (s *Server) handleAPIGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.toAPIResp(rec))
+}
+
+type apiUpdateRequest struct {
+	WebhookURL    *string `json:"webhook_url"`
+	WebhookSecret *string `json:"webhook_secret"`
+}
+
+func (s *Server) handleAPIUpdate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req apiUpdateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	err := s.store.Update(id, func(d *store.DomainRecord) {
+		if req.WebhookURL != nil {
+			d.WebhookURL = strings.TrimSpace(*req.WebhookURL)
+		}
+		if req.WebhookSecret != nil {
+			d.WebhookSecret = strings.TrimSpace(*req.WebhookSecret)
+		}
+	})
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	updated, _ := s.store.Get(id)
+	s.store.Log("INFO", updated.Domain, "Webhook-Konfiguration über API aktualisiert")
+	writeJSON(w, http.StatusOK, s.toAPIResp(updated))
 }
 
 func (s *Server) handleAPIDelete(w http.ResponseWriter, r *http.Request) {
