@@ -12,5 +12,5 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: CGO_ENABLED=0 go test -race ./...
+      - run: CGO_ENABLED=1 go test -race ./...
       - run: CGO_ENABLED=0 go build ./cmd/acme-dns-service
