@@ -50,10 +50,10 @@ Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 ### Entfernt
 - Komplettes Pebble-Labor (`cmd/secure-acme-lab`, `cmd/secure-acme-cli`, alte `internal/*`-Pakete, `tests/`, `schemas/`, `sbom/`, `assets.go`, `LAB_VERSION`, `.github/workflows/labor.yml`, `docs/06-labor-0.0.1.md`, `docs/07-installation-debian-13.md`).
 
-## [0.0.9] - 2026-12-19
+## [0.0.9](https://github.com/WPreier/secure-acme-dns/commit/a7a0e9dab19053d2a8c43e07db641f73e2a6d5a3) - 2026-12-19
 
 ### Geändert
-- [Produktivkonzept](docs/produktiv-acme-dns.plan.md) nach der Gegenlese
+- Produktivkonzept nach der Gegenlese
   präzisiert: Guard mit Live-SNI-Vergleich, externer Überwachung und Graceful
   Drain; unsignierte Validierungszone ohne DS, signierte Snapshots per mTLS
   an NS1 und NS2 und Abbruch bei abweichenden Zonenständen.
@@ -61,20 +61,20 @@ Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
   Rechteentzug und gezielte TXT-Bereinigung getrennt behandeln. Offene
   Bereinigung blockiert die Aktivierung nicht. Erneuerung auf Sekunden
   abrunden, feste Ablaufstufen nur für `classic` ab 30 Tagen Laufzeit.
-- [Prüfbriefing](docs/pruefbriefing-produktiv.md) enthält die sofortige
+- Prüfbriefing enthält die sofortige
   NISG-Vorabaufgabe, Meilensteine, Abweichungen von v3 und die Trennung
   zwischen Betriebslogs und geschütztem Zuordnungsregister.
 - Nur [Dokumentation](VERSION) von `0.0.8` auf `0.0.9` erhöht.
   [Laborsoftware](LAB_VERSION) unverändert `0.0.2`. Kein neuer Tag,
   keine Installations-, Staging- oder Produktivfreigabe.
 
-## [0.0.8] - 2026-12-18
+## [0.0.8](https://github.com/WPreier/secure-acme-dns/commit/7b2588a1f396a909d3fc15113e164bd131d7ecc5) - 2026-12-18
 
 ### Hinzugefügt
-- [Produktivkonzept](docs/produktiv-acme-dns.plan.md) für `acme-dns.wmd.at`:
+- Produktivkonzept für `acme-dns.wmd.at`:
   Zielarchitektur für DNS-01 mit Let’s Encrypt, lokale Schlüssel, Erneuerung,
   Ablaufüberwachung, Rückfall, rechtliche Prüfpunkte und offene Entscheidungen.
-- [Eigenständiges Prüfbriefing](docs/pruefbriefing-produktiv.md) mit
+- Eigenständiges Prüfbriefing mit
   Abgrenzung des Pebble-Labors, Risiken, Fragen und commitgebundenen Quellen.
 
 ### Geändert
