@@ -16,8 +16,7 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 - **Auftrag:** Die von Wolfgang Preier angenommene Gegenlese auf Basis von
   [Dokumentation `0.0.8`](https://github.com/WPreier/secure-acme-dns/commit/e3f404debb5729161a9524afc721b455f0b743ba)
-  in [Produktivkonzept](produktiv-acme-dns.plan.md) und
-  [Prüfbriefing](pruefbriefing-produktiv.md) eingearbeitet.
+  in Produktivkonzept und Prüfbriefing eingearbeitet.
 - **Pilotvorgaben:** Guard mit Live-SNI-Generationsvergleich, Graceful Drain,
   externer Überwachung und ausgewiesenem Restrisiko. Unsignierte Zone ohne
   DS, signierter Snapshot-Push per mTLS an NS1 und NS2, kein Bestätigen bei
@@ -38,10 +37,9 @@ Dieses Protokoll dokumentiert transparent und chronologisch alle Prüfungen, Ent
 
 ## `2026-12-18` – Dokumentationspatch `0.0.8`: Produktivkonzept und Prüfbriefing
 
-- **Auftrag:** Wolfgang Preier hat die Aufnahme des
-  [Produktivkonzepts](produktiv-acme-dns.plan.md) und des
-  [eigenständigen Prüfbriefings](pruefbriefing-produktiv.md) in die
-  Dokumentation beauftragt. Die unabhängige Gegenprüfung steht aus.
+- **Auftrag:** Wolfgang Preier hat die Aufnahme des Produktivkonzepts
+  und des eigenständigen Prüfbriefings in die Dokumentation beauftragt.
+  Die unabhängige Gegenprüfung steht aus.
 - **Bezugsstand:** [Commit `8a3c136a2766d86843b0ddf3d32814c99986f149`](https://github.com/WPreier/secure-acme-dns/commit/8a3c136a2766d86843b0ddf3d32814c99986f149).
   Der mitgeteilte Serverbefund betrifft ausschließlich das isolierte Labor
   mit Pebble. Er ist kein Nachweis für öffentlichen DNS- oder CA-Betrieb.

@@ -11,8 +11,6 @@ Copyright 2026 Wolfgang Preier, OpenAI Codex & Antigravity (AI Co-Authors)
 
 Verbindliche Arbeitsgrundlage für den ersten Implementierungsauftrag. [Zweitprüfung und Begründung](04-zweitpruefung-plan.md) · [Plan v2 mit Detail-Schemas & Repo-Struktur](02-implementierungsplan-v2.md) · [Ausgangsplan mit ausführlicher Betriebs- und Abnahmematrix](secure-acme-dns.plan.md).
 
-**Abgrenzung zum ersten Piloten:** Der nachstehende Fachstand bleibt nachvollziehbar. Für den Piloten hat das [Produktivkonzept](produktiv-acme-dns.plan.md) Vorrang: Der Guard setzt die Ablaufsperre mit externer Kontrolle durch (§ 4). CRA-Vollnachweis, CE und `ppc-sealservice` sind nur bei belegter Herstellerrolle Freigabekriterien für `v1.0.0`, nicht bei reinem Eigenbetrieb (§ 6). Konzept und [Prüfbriefing](pruefbriefing-produktiv.md) ändern weder den Laborumfang noch den Freigabestatus.
-
 ## 0. Verbindliche Ziel- & Scope-Grenzen (15.12.2026)
 
 1. **Kernziel:** Ein **`acme-dns`-Protokoll-DNS-Server** mit **gesichertem Update-Webhook** und **exaktem, gehärtetem JSON-Vertrag**.
