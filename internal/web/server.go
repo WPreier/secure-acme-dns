@@ -4,18 +4,25 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"math"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
+	"github.com/WPreier/secure-acme-dns/internal/localca"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 )
 
@@ -24,33 +31,116 @@ var templateFS embed.FS
 
 // Server serves the internal web dashboard and JSON REST API.
 type Server struct {
-	cfg     config.Config
-	store   *store.Store
-	manager *acmeclient.Manager
-	tmpl    *template.Template
-	mux     *http.ServeMux
+	cfg          config.Config
+	store        *store.Store
+	manager      *acmeclient.Manager
+	ca           *localca.CA
+	allowedNets  []*net.IPNet
+	tmpl         *template.Template
+	mux          *http.ServeMux
 }
 
 // NewServer creates a new web & API HTTP server.
-func NewServer(cfg config.Config, st *store.Store, mgr *acmeclient.Manager) (*Server, error) {
+func NewServer(cfg config.Config, st *store.Store, mgr *acmeclient.Manager, ca *localca.CA) (*Server, error) {
 	tmpl, err := template.ParseFS(templateFS, "templates/index.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse web template: %w", err)
 	}
+	nets, err := parseAllowedCIDRs(cfg.AllowedCIDRs)
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
-		cfg:     cfg,
-		store:   st,
-		manager: mgr,
-		tmpl:    tmpl,
-		mux:     http.NewServeMux(),
+		cfg:         cfg,
+		store:       st,
+		manager:     mgr,
+		ca:          ca,
+		allowedNets: nets,
+		tmpl:        tmpl,
+		mux:         http.NewServeMux(),
 	}
 	s.routes()
 	return s, nil
 }
 
-// Handler returns the root HTTP handler.
+// Handler returns the root HTTP handler wrapped with optional CIDR allowlist and proxy HMAC check.
 func (s *Server) Handler() http.Handler {
-	return s.mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(s.allowedNets) > 0 && !s.isIPAllowed(r.RemoteAddr) {
+			http.Error(w, "Zugriff von dieser IP-Adresse nicht erlaubt", http.StatusForbidden)
+			return
+		}
+		if s.cfg.ProxyHMACSecret != "" && r.URL.Path != "/healthz" {
+			if !s.verifyProxyHMAC(r) {
+				http.Error(w, "Ungültige Proxy-HMAC-Signatur", http.StatusForbidden)
+				return
+			}
+		}
+		s.mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) isIPAllowed(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	ip := net.ParseIP(strings.TrimSpace(host))
+	if ip == nil {
+		return false
+	}
+	for _, n := range s.allowedNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) verifyProxyHMAC(r *http.Request) bool {
+	tsStr := strings.TrimSpace(r.Header.Get("X-Proxy-Time"))
+	sig := strings.TrimSpace(r.Header.Get("X-Proxy-Signature"))
+	if tsStr == "" || !strings.HasPrefix(sig, "sha256=") {
+		return false
+	}
+	ts, err := strconv.ParseInt(tsStr, 10, 64)
+	if err != nil {
+		return false
+	}
+	if math.Abs(float64(time.Now().Unix()-ts)) > 60 {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(s.cfg.ProxyHMACSecret))
+	mac.Write([]byte(r.Method + "\n" + r.URL.Path + "\n" + tsStr))
+	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return subtle.ConstantTimeCompare([]byte(sig), []byte(expected)) == 1
+}
+
+func parseAllowedCIDRs(list []string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, raw := range list {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if !strings.Contains(raw, "/") {
+			ip := net.ParseIP(raw)
+			if ip == nil {
+				return nil, fmt.Errorf("ungültige IP in allowed_cidrs: %q", raw)
+			}
+			if ip.To4() != nil {
+				raw += "/32"
+			} else {
+				raw += "/128"
+			}
+		}
+		_, ipNet, err := net.ParseCIDR(raw)
+		if err != nil {
+			return nil, fmt.Errorf("ungültiges CIDR in allowed_cidrs: %q: %w", raw, err)
+		}
+		out = append(out, ipNet)
+	}
+	return out, nil
 }
 
 func (s *Server) routes() {
@@ -72,6 +162,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /ui/domains/{id}/check-cname", s.withUIAuth(s.handleUICheckCNAME))
 	s.mux.HandleFunc("GET /ui/domains/{id}/fullchain.pem", s.withUIAuth(s.handleDownloadFullchain))
 	s.mux.HandleFunc("GET /ui/domains/{id}/privkey.pem", s.withUIAuth(s.handleDownloadPrivkey))
+	s.mux.HandleFunc("GET /ui/ca/root.crt", s.withUIAuth(s.handleCARootDownload))
+	s.mux.HandleFunc("POST /ui/ca/generate", s.withUIAuth(s.handleUICAGenerate))
 
 	// REST API for internal apps (optional Bearer Token Auth)
 	s.mux.HandleFunc("GET /api/v1/certs", s.withAPIAuth(s.handleAPIList))
@@ -84,6 +176,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/certs/{id}/test-webhook", s.withAPIAuth(s.handleAPITestWebhook))
 	s.mux.HandleFunc("GET /api/v1/certs/{id}/fullchain.pem", s.withAPIAuth(s.handleDownloadFullchain))
 	s.mux.HandleFunc("GET /api/v1/certs/{id}/privkey.pem", s.withAPIAuth(s.handleDownloadPrivkey))
+
+	// Internal CA & Self-Signed Certificate API
+	s.mux.HandleFunc("GET /api/v1/ca/root.crt", s.handleCARootDownload)
+	s.mux.HandleFunc("POST /api/v1/ca/issue", s.withAPIAuth(s.handleAPICAIssue))
+	s.mux.HandleFunc("POST /api/v1/ca/selfsigned", s.withAPIAuth(s.handleAPICASelfSigned))
 }
 
 func (s *Server) withUIAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -138,6 +235,7 @@ type uiPageData struct {
 	NSHost             string
 	CheckIntervalHours int
 	RenewBeforeDays    int
+	CARootValidUntil   string
 	Flash              string
 	FlashKind          string
 	Domains            []uiDomainView
@@ -145,13 +243,10 @@ type uiPageData struct {
 	CountTotal         int
 	CountValid         int
 	CountError         int
+	GeneratedCert      *localca.IssuedCert
 }
 
-func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
+func (s *Server) buildPageData(flashKind, flashMsg string, generated *localca.IssuedCert) uiPageData {
 	now := time.Now().UTC()
 	recs := s.store.List()
 	views := make([]uiDomainView, 0, len(recs))
@@ -188,7 +283,12 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		views = append(views, v)
 	}
 
-	data := uiPageData{
+	caValid := ""
+	if s.ca != nil {
+		caValid = s.ca.RootNotAfter().Local().Format("02.01.2006")
+	}
+
+	return uiPageData{
 		Env:                strings.ToUpper(s.cfg.ACMEEnv),
 		IsProd:             s.cfg.ACMEEnv == config.EnvProduction,
 		HasRenewing:        hasRenewing,
@@ -196,14 +296,24 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		NSHost:             s.cfg.NSHost,
 		CheckIntervalHours: s.cfg.CheckIntervalHours,
 		RenewBeforeDays:    s.cfg.RenewBeforeDays,
-		Flash:              r.URL.Query().Get("msg"),
-		FlashKind:          r.URL.Query().Get("kind"),
+		CARootValidUntil:   caValid,
+		Flash:              flashMsg,
+		FlashKind:          flashKind,
 		Domains:            views,
 		Logs:               s.store.Logs(),
 		CountTotal:         len(views),
 		CountValid:         validCount,
 		CountError:         errCount,
+		GeneratedCert:      generated,
 	}
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	data := s.buildPageData(r.URL.Query().Get("kind"), r.URL.Query().Get("msg"), nil)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = s.tmpl.Execute(w, data)
 }
@@ -256,7 +366,7 @@ func (s *Server) handleUIRenew(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_ = s.manager.IssueOrRenew(ctx, id)
 	}()
-	redirectFlash(w, r, "ok", fmt.Sprintf("Erneuerung für %s wurde im Hintergrund gestartet. Seite in einigen Sekunden neu laden.", rec.Domain))
+	redirectFlash(w, r, "ok", fmt.Sprintf("Erneuerung für %s wurde im Hintergrund gestartet.", rec.Domain))
 }
 
 func (s *Server) handleUIDelete(w http.ResponseWriter, r *http.Request) {
@@ -294,6 +404,71 @@ func (s *Server) handleUICheckCNAME(w http.ResponseWriter, r *http.Request) {
 	} else {
 		redirectFlash(w, r, "error", res.Message)
 	}
+}
+
+func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
+	if s.ca == nil {
+		redirectFlash(w, r, "error", "Interne CA nicht initialisiert")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		redirectFlash(w, r, "error", "Ungültiges Formular")
+		return
+	}
+	cn := strings.TrimSpace(r.FormValue("common_name"))
+	namesRaw := strings.TrimSpace(r.FormValue("names"))
+	mode := strings.TrimSpace(r.FormValue("mode")) // ca-server, ca-client, selfsigned
+	days, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("valid_days")))
+
+	var dnsNames, ips []string
+	if namesRaw != "" {
+		for _, tok := range strings.Split(namesRaw, ",") {
+			tok = strings.TrimSpace(tok)
+			if tok == "" {
+				continue
+			}
+			if net.ParseIP(tok) != nil {
+				ips = append(ips, tok)
+			} else {
+				dnsNames = append(dnsNames, tok)
+			}
+		}
+	}
+
+	req := localca.IssueRequest{
+		CommonName: cn,
+		DNSNames:   dnsNames,
+		IPs:        ips,
+		ValidDays:  days,
+		IsClient:   mode == "ca-client",
+	}
+
+	var issued localca.IssuedCert
+	var err error
+	if mode == "selfsigned" {
+		issued, err = localca.GenerateSelfSigned(req)
+	} else {
+		issued, err = s.ca.Issue(req)
+	}
+	if err != nil {
+		redirectFlash(w, r, "error", "Zertifikat konnte nicht erstellt werden: "+err.Error())
+		return
+	}
+	s.store.Log("INFO", issued.CommonName, fmt.Sprintf("Internes Zertifikat erstellt (%s, gültig bis %s)", mode, issued.NotAfter.Format("2006-01-02")))
+
+	data := s.buildPageData("ok", fmt.Sprintf("Zertifikat für %s wurde erstellt (unten kopierbar).", issued.CommonName), &issued)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = s.tmpl.Execute(w, data)
+}
+
+func (s *Server) handleCARootDownload(w http.ResponseWriter, r *http.Request) {
+	if s.ca == nil {
+		http.Error(w, "Interne CA nicht verfügbar", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-pem-file")
+	w.Header().Set("Content-Disposition", `attachment; filename="acme-dns-internal-ca.crt"`)
+	_, _ = w.Write(s.ca.RootCertPEM())
 }
 
 // --- REST API Handlers ---
@@ -454,6 +629,40 @@ func (s *Server) handleAPITestWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleAPICAIssue(w http.ResponseWriter, r *http.Request) {
+	if s.ca == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "internal CA unavailable"})
+		return
+	}
+	var req localca.IssueRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	issued, err := s.ca.Issue(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	s.store.Log("INFO", issued.CommonName, "Internes CA-Zertifikat über API ausgestellt")
+	writeJSON(w, http.StatusCreated, issued)
+}
+
+func (s *Server) handleAPICASelfSigned(w http.ResponseWriter, r *http.Request) {
+	var req localca.IssueRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
+		return
+	}
+	issued, err := localca.GenerateSelfSigned(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	s.store.Log("INFO", issued.CommonName, "Selbstsigniertes Zertifikat über API erstellt")
+	writeJSON(w, http.StatusCreated, issued)
 }
 
 func (s *Server) handleDownloadFullchain(w http.ResponseWriter, r *http.Request) {

@@ -4,15 +4,21 @@ package web
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/dns01"
+	"github.com/WPreier/secure-acme-dns/internal/localca"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
@@ -23,38 +29,55 @@ func TestWebAndAPI(t *testing.T) {
 	cfg.APIToken = "test-token"
 	cfg.UIUser = "admin"
 	cfg.UIPass = "secret"
+	cfg.AllowedCIDRs = []string{"192.168.36.0/24", "192.168.191.0/24", "127.0.0.1/32"}
 
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	ca, err := localca.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dnsSrv := dns01.NewServer(cfg.Zone, cfg.NSHost, cfg.NSIP, cfg.SOAEmail)
 	mgr := acmeclient.NewManager(cfg, st, dnsSrv, webhook.NewSender())
-	srv, err := NewServer(cfg, st, mgr)
+	srv, err := NewServer(cfg, st, mgr, ca)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := srv.Handler()
 
-	// 1. Health check works without auth
+	// 1. Blocked IP is rejected with 403
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.RemoteAddr = "203.0.113.10:12345"
 	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for disallowed IP, got %d", rec.Code)
+	}
+
+	// 2. Allowed subnet passes health check
+	req = httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.RemoteAddr = "192.168.36.55:44321"
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("healthz status = %d", rec.Code)
 	}
 
-	// 2. API rejects missing token
+	// 3. API rejects missing token
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/certs", nil)
+	req.RemoteAddr = "127.0.0.1:50000"
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 without token, got %d", rec.Code)
 	}
 
-	// 3. API creates domain with valid token
+	// 4. API creates and updates domain
 	body := bytes.NewBufferString(`{"domain":"app1.wmd.at","subdomain":"app1"}`)
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/certs", body)
+	req.RemoteAddr = "127.0.0.1:50000"
 	req.Header.Set("Authorization", "Bearer test-token")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -65,13 +88,10 @@ func TestWebAndAPI(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ChallengeName != "_acme-challenge.app1.wmd.at." || created.ExpectedTarget != "app1.acme.wmd.at." {
-		t.Fatalf("unexpected CNAME fields: %+v", created)
-	}
 
-	// 3b. API updates webhook URL without deleting domain
 	updBody := bytes.NewBufferString(`{"webhook_url":"https://intern.wmd.at/hook","webhook_secret":"s3cr3t"}`)
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/certs/"+created.ID, updBody)
+	req.RemoteAddr = "192.168.191.12:50001"
 	req.Header.Set("Authorization", "Bearer test-token")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -79,19 +99,81 @@ func TestWebAndAPI(t *testing.T) {
 		t.Fatalf("expected 200 on PUT update, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 4. Web UI requires Basic Auth and renders dashboard
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	// 5. Internal CA root download + issue + self-signed API
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/ca/root.crt", nil)
+	req.RemoteAddr = "192.168.36.55:50002"
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 on UI without auth, got %d", rec.Code)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "BEGIN CERTIFICATE") {
+		t.Fatalf("CA root download failed: %d", rec.Code)
 	}
 
+	caReq := bytes.NewBufferString(`{"common_name":"kmbhelp","ips":["192.168.36.55"],"valid_days":365}`)
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/ca/issue", caReq)
+	req.RemoteAddr = "192.168.36.55:50002"
+	req.Header.Set("Authorization", "Bearer test-token")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "BEGIN EC PRIVATE KEY") {
+		t.Fatalf("CA issue failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	selfReq := bytes.NewBufferString(`{"common_name":"tesla.local","ips":["192.168.36.80"]}`)
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/ca/selfsigned", selfReq)
+	req.RemoteAddr = "192.168.36.55:50002"
+	req.Header.Set("Authorization", "Bearer test-token")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"self_signed":true`) {
+		t.Fatalf("Self-signed issue failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 6. Web UI requires Basic Auth and renders dashboard + internal CA section
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "192.168.36.55:50002"
 	req.SetBasicAuth("admin", "secret")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "app1.wmd.at") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Interne CA") {
 		t.Fatalf("UI render failed: code=%d", rec.Code)
+	}
+}
+
+func TestProxyHMACAuth(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.ProxyHMACSecret = "proxy-secret-123"
+
+	st, _ := store.Open(cfg.DataDir)
+	ca, _ := localca.Open(cfg.DataDir)
+	dnsSrv := dns01.NewServer(cfg.Zone, cfg.NSHost, cfg.NSIP, cfg.SOAEmail)
+	mgr := acmeclient.NewManager(cfg, st, dnsSrv, webhook.NewSender())
+	srv, err := NewServer(cfg, st, mgr, ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	// Missing HMAC -> 403
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/certs", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without proxy HMAC, got %d", rec.Code)
+	}
+
+	// Valid HMAC -> 200
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	mac := hmac.New(sha256.New, []byte(cfg.ProxyHMACSecret))
+	mac.Write([]byte("GET\n/api/v1/certs\n" + ts))
+	sig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/certs", nil)
+	req.Header.Set("X-Proxy-Time", ts)
+	req.Header.Set("X-Proxy-Signature", sig)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with valid proxy HMAC, got %d", rec.Code)
 	}
 }

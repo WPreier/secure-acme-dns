@@ -73,11 +73,12 @@
     button.danger:hover { border-color: var(--err); color: #fca5a5; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
-    input {
+    input, select, textarea {
       width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
       background: #0f172a; color: var(--text); font-size: 0.9rem;
     }
-    input:focus { outline: none; border-color: var(--accent); }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; min-height: 150px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
     .err-text { color: #fca5a5; font-size: 0.82rem; margin-top: 4px; max-width: 360px; word-break: break-word; }
     .small { font-size: 0.8rem; color: var(--muted); }
     .log-list { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; max-height: 300px; overflow-y: auto; }
@@ -209,6 +210,58 @@
         <button class="primary" type="submit">Domain anlegen</button>
       </div>
     </form>
+  </div>
+
+  <div class="card">
+    <h2>Interne CA &amp; Selbstsignierte Zertifikate</h2>
+    <p class="small" style="margin-top:0;">
+      Eingebaute Root-CA (gültig bis {{.CARootValidUntil}}) für interne Dienste, SeDat-mTLS oder Tesla-Fahrtenbuch.
+      <a class="btn" href="/ui/ca/root.crt" style="margin-left:8px;">Root-CA herunterladen (ca.crt)</a>
+    </p>
+    <form method="post" action="/ui/ca/generate">
+      <div class="form-grid">
+        <div>
+          <label for="ca_cn">Common Name (z. B. kmbhelp oder sedat-kmbhelp)</label>
+          <input id="ca_cn" name="common_name" required placeholder="kmbhelp.kmbcloud.at">
+        </div>
+        <div>
+          <label for="ca_names">Hostnamen / IPs (Komma-getrennt)</label>
+          <input id="ca_names" name="names" placeholder="kmbhelp.kmbcloud.at, kmbhelp, 192.168.36.55">
+        </div>
+        <div>
+          <label for="ca_mode">Typ</label>
+          <select id="ca_mode" name="mode">
+            <option value="ca-server">Internes CA-Serverzertifikat</option>
+            <option value="ca-client">mTLS-Client-Zertifikat (z. B. SeDat)</option>
+            <option value="selfsigned">Selbstsigniertes Zertifikat</option>
+          </select>
+        </div>
+        <div>
+          <label for="ca_days">Gültigkeit (Tage)</label>
+          <input id="ca_days" name="valid_days" type="number" value="365" min="1" max="3650">
+        </div>
+      </div>
+      <div style="margin-top: 14px;">
+        <button class="primary" type="submit">Zertifikat erzeugen</button>
+      </div>
+    </form>
+    {{if .GeneratedCert}}
+      <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+        <div class="small" style="margin-bottom:8px;">
+          Erzeugt für <strong>{{.GeneratedCert.CommonName}}</strong> · Serial <code>{{.GeneratedCert.Serial}}</code> · gültig bis {{.GeneratedCert.NotAfter.Local.Format "02.01.2006 15:04"}}
+        </div>
+        <div class="form-grid">
+          <div>
+            <label>fullchain.pem (Zertifikat{{if not .GeneratedCert.SelfSigned}} + Root-CA{{end}})</label>
+            <textarea readonly>{{.GeneratedCert.FullchainPEM}}</textarea>
+          </div>
+          <div>
+            <label>privkey.pem (Privater Schlüssel)</label>
+            <textarea readonly>{{.GeneratedCert.PrivkeyPEM}}</textarea>
+          </div>
+        </div>
+      </div>
+    {{end}}
   </div>
 
   <div class="card">

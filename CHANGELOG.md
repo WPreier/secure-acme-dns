@@ -37,6 +37,13 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.13] - 2026-12-19
+
+### Hinzugefügt
+- **Eingebaute interne Root-CA & selbstsignierte Zertifikate (`internal/localca`):** Erzeugt automatisch eine persistente 10-Jahres-Root-CA (`ca.crt` / `ca.key`) unter `data_dir/ca/` für interne Dienste, SeDat-mTLS und das Tesla-Fahrtenbuch.
+- **CA- & Self-Signed-Schnittstellen (API & Web-UI):** `GET /api/v1/ca/root.crt`, `POST /api/v1/ca/issue` (Server- oder mTLS-Client-Zertifikate mit DNS-/IP-SANs), `POST /api/v1/ca/selfsigned` sowie neuer Bereich *„Interne CA & Selbstsignierte Zertifikate“* in der Webseite.
+- **Natives HTTPS (TLS 1.3), mTLS, IP-Allowlist & Proxy-HMAC:** `tls_enabled`, `tls_auto` (automatisches Serverzertifikat aus interner CA), `tls_require_client_cert` (mTLS kompatibel mit SeDat `upstream_mtls_*`), `allowed_cidrs` und optionales `proxy_hmac_secret` (`X-Proxy-Time` + `X-Proxy-Signature`).
+
 ## [0.0.12] - 2026-12-19
 
 ### Hinzugefügt

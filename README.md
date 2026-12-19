@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-> **Version:** [`0.0.12`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Version:** [`0.0.13`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein einfaches, vollautomatisches **Let’s-Encrypt DNS-01 Service** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
@@ -76,6 +76,9 @@ Alle `/api/v1/...`-Endpunkte erwarten `Authorization: Bearer <api_token>` (sofer
 | `GET /api/v1/certs/{id}/privkey.pem` | Aktuellen privaten Schlüssel herunterladen |
 | `POST /api/v1/certs/{id}/test-webhook` | Test-Webhook an die App senden |
 | `GET /api/v1/certs/{id}/check-cname` | DNS-CNAME prüfen |
+| `GET /api/v1/ca/root.crt` | Interne Root-CA (`ca.crt`) herunterladen |
+| `POST /api/v1/ca/issue` | Internes CA-Server- oder mTLS-Client-Zertifikat ausstellen (`common_name`, `dns_names`, `ips`, `valid_days`, `is_client`) |
+| `POST /api/v1/ca/selfsigned` | Selbstsigniertes Zertifikat erzeugen (`common_name`, `dns_names`, `ips`, `valid_days`) |
 | `GET /healthz` | Healthcheck (ohne Auth) |
 
 ### Beispiel: Ausgehender Webhook an deine App

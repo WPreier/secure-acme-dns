@@ -28,12 +28,20 @@ type Config struct {
 	DataDir             string `json:"data_dir"`
 	ACMEEnv             string `json:"acme_env"`
 	ACMEEmail           string `json:"acme_email"`
-	APIToken            string `json:"api_token"`
-	UIUser              string `json:"ui_user"`
-	UIPass              string `json:"ui_pass"`
-	RenewBeforeDays     int    `json:"renew_before_days"`
-	CheckIntervalHours  int    `json:"check_interval_hours"`
-	PropagationResolver string `json:"propagation_resolver"`
+	APIToken             string   `json:"api_token"`
+	UIUser               string   `json:"ui_user"`
+	UIPass               string   `json:"ui_pass"`
+	TLSEnabled           bool     `json:"tls_enabled"`
+	TLSAuto              bool     `json:"tls_auto"`
+	TLSCert              string   `json:"tls_cert"`
+	TLSKey               string   `json:"tls_key"`
+	TLSSANs              []string `json:"tls_sans"`
+	TLSRequireClientCert bool     `json:"tls_require_client_cert"`
+	AllowedCIDRs         []string `json:"allowed_cidrs"`
+	ProxyHMACSecret      string   `json:"proxy_hmac_secret"`
+	RenewBeforeDays      int      `json:"renew_before_days"`
+	CheckIntervalHours   int      `json:"check_interval_hours"`
+	PropagationResolver  string   `json:"propagation_resolver"`
 }
 
 // Default returns sensible defaults for a single-host internal deployment.
@@ -47,6 +55,8 @@ func Default() Config {
 		HTTPListen:          "127.0.0.1:8080",
 		DataDir:             "/var/lib/acme-dns-service",
 		ACMEEnv:             EnvStaging,
+		TLSEnabled:          false,
+		TLSAuto:             true,
 		RenewBeforeDays:     30,
 		CheckIntervalHours:  6,
 		PropagationResolver: "1.1.1.1:53",
