@@ -228,7 +228,7 @@ func (s *Server) soaRR(serial uint32) *dns.SOA {
 		Refresh: 3600,
 		Retry:   600,
 		Expire:  86400,
-		Minttl:  10,
+		Minttl:  1,
 	}
 }
 
@@ -241,7 +241,7 @@ func (s *Server) nsRR(name string) *dns.NS {
 
 func txtRR(name, val string) *dns.TXT {
 	return &dns.TXT{
-		Hdr: dns.RR_Header{Name: name, Rrtype: dns.TypeTXT, Class: dns.ClassINET, Ttl: 10},
+		Hdr: dns.RR_Header{Name: name, Rrtype: dns.TypeTXT, Class: dns.ClassINET, Ttl: 1},
 		Txt: []string{val},
 	}
 }

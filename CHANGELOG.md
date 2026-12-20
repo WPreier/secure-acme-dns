@@ -37,6 +37,11 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.18] - 2026-12-20
+
+### Behoben
+- **DNS-01 Secondary-Validation-Cache bei Multi-SAN auf demselben CNAME-Label:** TXT-TTL und SOA-Minimum-TTL von `10 s` auf `1 s` gesenkt und `2 s` Pause zwischen aufeinanderfolgenden Domains ergänzt, damit Let's Encrypt Secondary-Validatoren nicht mehr den 4 Sekunden alten TXT-Wert der vorherigen Domain aus dem Cache lesen.
+
 ## [0.0.17] - 2026-12-20
 
 ### Behoben & Verbessert

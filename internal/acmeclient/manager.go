@@ -192,6 +192,13 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 		if waitErr != nil {
 			return fmt.Errorf("ACME WaitAuthorization (%s): %w", authz.Identifier.Value, waitErr)
 		}
+		// Let any 1-second TXT cache on Let's Encrypt's multi-perspective validators expire
+		// before publishing the next domain's TXT on the same CNAME target.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
 	}
 
 	// Generate fresh ECDSA P-256 key & CSR.
