@@ -101,3 +101,23 @@ Nach jeder Erneuerung sendet der Dienst einen HTTP-`POST` an deine `webhook_url`
   "sent_at": "2026-12-19T00:10:00Z"
 }
 ```
+
+---
+
+## SeDat-Anbindung (`sync-sedat-cert.sh`) & wichtiger Hinweis zu `CERT_ID`
+
+Wenn ein Reverse Proxy wie **SeDat** (z. B. auf `kmbhelp`) das Zertifikat per Pull-Skript (`/usr/local/sbin/sync-sedat-cert.sh`) über `/api/v1/certs/{id}/fullchain.pem` und `/privkey.pem` abholt:
+
+> **Wichtig (`HTTP 404` vermeiden):** `CERT_ID` in `/etc/sedat/acme-sync.env` muss exakt der **ID (Slug)** des Eintrags im Dashboard entsprechen (z. B. `sedat-ppc-at` statt `ppc-at`, wenn die Hauptdomain geändert oder neu angelegt wurde). Außerdem gibt der Endpunkt `404` zurück, solange der Status noch nicht `valid` ist.
+
+Alle vorhandenen `id`-Werte und deren Status lassen sich jederzeit per API abfragen:
+```bash
+source /etc/sedat/acme-sync.env
+curl -sS --resolve "acme-dns.brz.co.at:8080:${ACME_IP}" \
+  --cacert /etc/sedat/intern/ca.crt \
+  --cert /etc/sedat/intern/client.crt --key /etc/sedat/intern/client.key \
+  -H "Authorization: Bearer ${API_TOKEN}" \
+  "${ACME_URL}/api/v1/certs" | python3 -m json.tool
+```
+
+Bei einem Wechsel der Hauptdomain auf `kmbhelp` einfach `CERT_ID` in `/etc/sedat/acme-sync.env` anpassen und `/usr/local/sbin/sync-sedat-cert.sh` einmal ausführen.

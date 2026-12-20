@@ -37,6 +37,12 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.19] - 2026-12-20
+
+### Dokumentiert & Verbessert
+- **Doku (`README.md`, `docs/konzept.md`):** Abschnitt zur SeDat-Anbindung (`sync-sedat-cert.sh`) und dem `CERT_ID`-Abgleich (`GET /api/v1/certs`, `HTTP 404`-Ursachen) ergänzt.
+- **Update-Erinnerung (`deploy/install-debian13.sh`):** Gibt jetzt bei jedem Update automatisch eine Erinnerung zum Abgleich von `CERT_ID` in `/etc/sedat/acme-sync.env` aus (und Kommentar von `wmd.at` auf `brz.co.at` aktualisiert).
+
 ## [0.0.18] - 2026-12-20
 
 ### Behoben

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Schnelle Installation / Update von acme-dns-service auf Debian 13 (z. B. acme-dns.wmd.at)
+# Schnelle Installation / Update von acme-dns-service auf Debian 13 (z. B. acme-dns.brz.co.at)
 set -euo pipefail
 
 BIN_SRC="${1:-bin/acme-dns-service-linux-amd64}"
@@ -34,3 +34,12 @@ sudo systemctl enable --now acme-dns-service
 
 /usr/local/bin/acme-dns-service -version
 sudo systemctl status --no-pager acme-dns-service
+
+echo ""
+echo "========================================================================"
+echo "ERINNERUNG (SeDat-Sync auf kmbhelp):"
+echo "  Falls im Dashboard eine Hauptdomain neu angelegt oder umbenannt wurde,"
+echo "  muss CERT_ID in /etc/sedat/acme-sync.env exakt der ID aus dem Dashboard"
+echo "  (bzw. GET /api/v1/certs, z. B. sedat-ppc-at) entsprechen – sonst liefert"
+echo "  /usr/local/sbin/sync-sedat-cert.sh HTTP 404."
+echo "========================================================================"
