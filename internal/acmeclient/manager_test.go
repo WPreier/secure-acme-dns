@@ -3,10 +3,15 @@
 package acmeclient
 
 import (
+	"context"
+	"net"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/store"
+	"github.com/miekg/dns"
 )
 
 func TestChallengeRecordName(t *testing.T) {
@@ -64,5 +69,74 @@ func TestNeedsRenewal(t *testing.T) {
 	}
 	if !NeedsRenewal(recShortDue, now, 30) {
 		t.Fatal("expected 6d cert with 1d left to need renewal")
+	}
+}
+
+func TestCheckCNAMEVerifiesAllSANs(t *testing.T) {
+	// Local mock DNS server returning a valid CNAME for primary, wrong CNAME for SAN.
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen udp: %v", err)
+	}
+	records := map[string]string{
+		"_acme-challenge.ppc.at.":     "kh.acme.brz.co.at.",
+		"_acme-challenge.www.ppc.at.": "ppc-at.acme.brz.co.at.",
+	}
+	mux := dns.NewServeMux()
+	mux.HandleFunc(".", func(w dns.ResponseWriter, r *dns.Msg) {
+		resp := new(dns.Msg)
+		resp.SetReply(r)
+		if len(r.Question) > 0 {
+			q := strings.ToLower(r.Question[0].Name)
+			if target, ok := records[q]; ok {
+				resp.Answer = append(resp.Answer, &dns.CNAME{
+					Hdr:    dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 60},
+					Target: target,
+				})
+			}
+		}
+		_ = w.WriteMsg(resp)
+	})
+	srv := &dns.Server{PacketConn: pc, Handler: mux}
+	go func() { _ = srv.ActivateAndServe() }()
+	defer func() { _ = srv.Shutdown() }()
+
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	rec, err := st.Add(store.DomainRecord{
+		Domain:    "ppc.at",
+		SANs:      []string{"www.ppc.at"},
+		Subdomain: "kh",
+	})
+	if err != nil {
+		t.Fatalf("add domain: %v", err)
+	}
+
+	cfg := config.Default()
+	cfg.PropagationResolver = pc.LocalAddr().String()
+	mgr := NewManager(cfg, st, nil, nil)
+
+	// 1. SAN mismatch must fail CheckCNAME.
+	res, err := mgr.CheckCNAME(context.Background(), rec.ID)
+	if err != nil {
+		t.Fatalf("CheckCNAME: %v", err)
+	}
+	if res.OK {
+		t.Fatalf("expected CheckCNAME to fail on SAN mismatch, got OK: %+v", res)
+	}
+	if !strings.Contains(res.Message, "_acme-challenge.www.ppc.at.") {
+		t.Fatalf("expected message to mention failing SAN, got %q", res.Message)
+	}
+
+	// 2. Fixing the SAN makes CheckCNAME pass.
+	records["_acme-challenge.www.ppc.at."] = "kh.acme.brz.co.at."
+	res, err = mgr.CheckCNAME(context.Background(), rec.ID)
+	if err != nil {
+		t.Fatalf("CheckCNAME after fix: %v", err)
+	}
+	if !res.OK || len(res.Checks) != 2 {
+		t.Fatalf("expected CheckCNAME OK with 2 checks, got %+v", res)
 	}
 }

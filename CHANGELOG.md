@@ -37,6 +37,11 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.16] - 2026-12-20
+
+### Behoben
+- **`CheckCNAME` prüft jetzt alle SANs:** Bisher prüfte „CNAME prüfen“ nur die Hauptdomain (`rec.Domain`) und meldete fälschlicherweise *OK*, wenn ein zusätzlicher SAN-CNAME fehlte oder auf das falsche Ziel zeigte. Jetzt werden alle `_acme-challenge.*`-Einträge (Hauptdomain + sämtliche SANs) geprüft und Abweichungen je Eintrag gemeldet.
+
 ## [0.0.15] - 2026-12-19
 
 ### Geändert

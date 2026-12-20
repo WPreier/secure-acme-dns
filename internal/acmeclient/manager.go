@@ -322,54 +322,104 @@ func (m *Manager) notifyWebhook(ctx context.Context, rec store.DomainRecord, eve
 	m.store.Log("INFO", rec.Domain, "App-Webhook erfolgreich benachrichtigt")
 }
 
-// CNAMECheckResult describes the outcome of a public DNS CNAME check.
-type CNAMECheckResult struct {
-	OK             bool   `json:"ok"`
-	ChallengeName  string `json:"challenge_name"`
-	ExpectedTarget string `json:"expected_target"`
-	ActualTarget   string `json:"actual_target,omitempty"`
-	Message        string `json:"message"`
+// CNAMECheckEntry describes the outcome for a single _acme-challenge.<name> lookup.
+type CNAMECheckEntry struct {
+	OK            bool   `json:"ok"`
+	ChallengeName string `json:"challenge_name"`
+	ActualTarget  string `json:"actual_target,omitempty"`
+	Message       string `json:"message"`
 }
 
-// CheckCNAME verifies that _acme-challenge.<domain> points via CNAME to <subdomain>.<zone>.
+// CNAMECheckResult describes the outcome of a public DNS CNAME check across the primary domain and all SANs.
+type CNAMECheckResult struct {
+	OK             bool              `json:"ok"`
+	ChallengeName  string            `json:"challenge_name"`
+	ExpectedTarget string            `json:"expected_target"`
+	ActualTarget   string            `json:"actual_target,omitempty"`
+	Message        string            `json:"message"`
+	Checks         []CNAMECheckEntry `json:"checks,omitempty"`
+}
+
+// CheckCNAME verifies that every _acme-challenge.<name> (primary domain + all SANs) points via CNAME to <subdomain>.<zone>.
 func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckResult, error) {
 	rec, err := m.store.Get(domainID)
 	if err != nil {
 		return CNAMECheckResult{}, err
 	}
-	chalName := ChallengeRecordName(rec.Domain)
 	expected := m.ChallengeTarget(rec.Subdomain)
 
-	res := CNAMECheckResult{
-		ChallengeName:  chalName,
-		ExpectedTarget: expected,
-	}
-
-	c := &dns.Client{Timeout: 5 * time.Second}
-	msg := new(dns.Msg)
-	msg.SetQuestion(chalName, dns.TypeCNAME)
-	msg.RecursionDesired = true
-
-	reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
-	if err != nil {
-		res.Message = fmt.Sprintf("DNS-Abfrage fehlgeschlagen: %v", err)
-		return res, nil
-	}
-
-	for _, ans := range reply.Answer {
-		if cn, ok := ans.(*dns.CNAME); ok {
-			res.ActualTarget = strings.ToLower(cn.Target)
-			if res.ActualTarget == expected {
-				res.OK = true
-				res.Message = "CNAME ist korrekt eingerichtet."
-				return res, nil
-			}
-			res.Message = fmt.Sprintf("CNAME zeigt auf %s statt %s.", res.ActualTarget, expected)
-			return res, nil
+	seen := make(map[string]bool)
+	var chalNames []string
+	for _, name := range rec.AllNames() {
+		cn := ChallengeRecordName(name)
+		if !seen[cn] {
+			seen[cn] = true
+			chalNames = append(chalNames, cn)
 		}
 	}
 
-	res.Message = fmt.Sprintf("Kein CNAME gefunden. Bitte setze: %s CNAME %s", chalName, expected)
+	res := CNAMECheckResult{
+		ChallengeName:  chalNames[0],
+		ExpectedTarget: expected,
+		Checks:         make([]CNAMECheckEntry, 0, len(chalNames)),
+	}
+
+	c := &dns.Client{Timeout: 5 * time.Second}
+	var problems []string
+
+	for _, chalName := range chalNames {
+		entry := CNAMECheckEntry{ChallengeName: chalName}
+
+		msg := new(dns.Msg)
+		msg.SetQuestion(chalName, dns.TypeCNAME)
+		msg.RecursionDesired = true
+
+		reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
+		if err != nil {
+			entry.Message = fmt.Sprintf("DNS-Abfrage fehlgeschlagen: %v", err)
+			problems = append(problems, fmt.Sprintf("%s (%s)", chalName, entry.Message))
+			res.Checks = append(res.Checks, entry)
+			continue
+		}
+
+		found := false
+		for _, ans := range reply.Answer {
+			if cn, ok := ans.(*dns.CNAME); ok {
+				found = true
+				entry.ActualTarget = strings.ToLower(cn.Target)
+				if entry.ActualTarget == expected {
+					entry.OK = true
+					entry.Message = "OK"
+				} else {
+					entry.Message = fmt.Sprintf("zeigt auf %s statt %s", entry.ActualTarget, expected)
+					problems = append(problems, fmt.Sprintf("%s: %s", chalName, entry.Message))
+				}
+				break
+			}
+		}
+		if !found {
+			entry.Message = fmt.Sprintf("kein CNAME gefunden (erwartet %s)", expected)
+			problems = append(problems, fmt.Sprintf("%s: %s", chalName, entry.Message))
+		}
+		res.Checks = append(res.Checks, entry)
+	}
+
+	if len(res.Checks) > 0 {
+		res.ActualTarget = res.Checks[0].ActualTarget
+	}
+
+	if len(problems) == 0 {
+		res.OK = true
+		if len(chalNames) == 1 {
+			res.Message = "CNAME ist korrekt eingerichtet."
+		} else {
+			res.Message = fmt.Sprintf("Alle %d CNAMEs sind korrekt eingerichtet.", len(chalNames))
+		}
+		return res, nil
+	}
+
+	res.OK = false
+	res.Message = "CNAME-Fehler: " + strings.Join(problems, " | ")
 	return res, nil
 }
 
