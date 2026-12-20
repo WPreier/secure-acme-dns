@@ -149,20 +149,9 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 
 	targetFQDN := m.ChallengeTarget(rec.Subdomain)
 
-	// Publish all required DNS-01 challenges, and ensure cleanup on exit.
-	type activeChal struct {
-		authzURL string
-		chal     *acme.Challenge
-		domain   string
-		txtVal   string
-	}
-	var toValidate []activeChal
-	defer func() {
-		for _, ac := range toValidate {
-			m.dns.RemoveTXT(targetFQDN, ac.txtVal)
-		}
-	}()
-
+	// Process each pending authorization sequentially so a single shared CNAME target
+	// (e.g. kh.acme.brz.co.at.) only holds one small TXT record at a time (avoids >512B UDP truncation
+	// and resolver cache noise on large multi-SAN orders).
 	for _, authzURL := range order.AuthzURLs {
 		authz, err := client.GetAuthorization(ctx, authzURL)
 		if err != nil {
@@ -188,25 +177,20 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 		if err := m.dns.AddTXT(targetFQDN, txtVal); err != nil {
 			return fmt.Errorf("TXT setzen: %w", err)
 		}
-		toValidate = append(toValidate, activeChal{
-			authzURL: authzURL,
-			chal:     dnsChal,
-			domain:   authz.Identifier.Value,
-			txtVal:   txtVal,
-		})
-	}
 
-	// Wait briefly until public resolver sees the TXT via CNAME (best-effort, max 45s).
-	for _, ac := range toValidate {
-		m.store.Log("INFO", rec.Domain, fmt.Sprintf("TXT veröffentlicht unter %s, warte auf DNS-Sichtbarkeit", targetFQDN))
-		if err := m.waitForDNS(ctx, ChallengeRecordName(ac.domain), ac.txtVal, 45*time.Second); err != nil {
-			m.store.Log("WARN", rec.Domain, fmt.Sprintf("Externe DNS-Vorprüfung unvollständig (%v), versuche Let's Encrypt trotzdem", err))
+		m.store.Log("INFO", rec.Domain, fmt.Sprintf("TXT für %s veröffentlicht unter %s", authz.Identifier.Value, targetFQDN))
+		if err := m.waitForDNS(ctx, ChallengeRecordName(authz.Identifier.Value), txtVal, 10*time.Second); err != nil {
+			m.store.Log("WARN", rec.Domain, fmt.Sprintf("Externe DNS-Vorprüfung für %s unvollständig (%v), versuche Let's Encrypt direkt", authz.Identifier.Value, err))
 		}
-		if _, err := client.Accept(ctx, ac.chal); err != nil {
-			return fmt.Errorf("ACME Accept (%s): %w", ac.domain, err)
+		_, acceptErr := client.Accept(ctx, dnsChal)
+		if acceptErr != nil {
+			m.dns.RemoveTXT(targetFQDN, txtVal)
+			return fmt.Errorf("ACME Accept (%s): %w", authz.Identifier.Value, acceptErr)
 		}
-		if _, err := client.WaitAuthorization(ctx, ac.authzURL); err != nil {
-			return fmt.Errorf("ACME WaitAuthorization (%s): %w", ac.domain, err)
+		_, waitErr := client.WaitAuthorization(ctx, authzURL)
+		m.dns.RemoveTXT(targetFQDN, txtVal)
+		if waitErr != nil {
+			return fmt.Errorf("ACME WaitAuthorization (%s): %w", authz.Identifier.Value, waitErr)
 		}
 	}
 
@@ -425,15 +409,20 @@ func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckRe
 
 func (m *Manager) waitForDNS(ctx context.Context, chalName, expectedTXT string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
-	c := &dns.Client{Timeout: 4 * time.Second}
+	udpClient := &dns.Client{Timeout: 3 * time.Second}
+	tcpClient := &dns.Client{Net: "tcp", Timeout: 4 * time.Second}
 
 	for time.Now().Before(deadline) {
 		msg := new(dns.Msg)
 		msg.SetQuestion(chalName, dns.TypeTXT)
 		msg.RecursionDesired = true
+		msg.SetEdns0(4096, false)
 
-		reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
-		if err == nil {
+		reply, _, err := udpClient.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
+		if err == nil && reply != nil && reply.Truncated {
+			reply, _, err = tcpClient.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
+		}
+		if err == nil && reply != nil {
 			for _, ans := range reply.Answer {
 				if txt, ok := ans.(*dns.TXT); ok {
 					for _, v := range txt.Txt {
@@ -448,7 +437,7 @@ func (m *Manager) waitForDNS(ctx context.Context, chalName, expectedTXT string, 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(1500 * time.Millisecond):
 		}
 	}
 	return fmt.Errorf("TXT-Wert nach %s nicht über %s sichtbar", timeout, m.cfg.PropagationResolver)
@@ -507,7 +496,7 @@ func (m *Manager) checkAll(ctx context.Context) {
 		}
 		if NeedsRenewal(rec, now, m.cfg.RenewBeforeDays) {
 			log.Printf("[scheduler] Erneuerung fällig für %s (%s)", rec.Domain, rec.ID)
-			reqCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+			reqCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			if err := m.IssueOrRenew(reqCtx, rec.ID); err != nil {
 				log.Printf("[scheduler] Fehler bei %s: %v", rec.Domain, err)
 			}

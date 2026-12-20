@@ -37,6 +37,14 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.0.17] - 2026-12-20
+
+### Behoben & Verbessert
+- **Große Multi-SAN-Zertifikate (10+ Domains auf demselben CNAME-Label):**
+  - DNS-01-Challenges werden jetzt pro Autorisierung einzeln veröffentlicht, validiert und direkt wieder entfernt, sodass das gemeinsame CNAME-Label nie durch >512 Byte große UDP-TXT-Antworten überläuft.
+  - `waitForDNS` nutzt jetzt EDNS0 (4096 Byte) + automatischen TCP-Fallback und wartet pro Domain maximal 10 s statt 45 s.
+  - Gesamt-Timeout für Ausstellung/Erneuerung von 3 auf 10 Minuten erhöht.
+
 ## [0.0.16] - 2026-12-20
 
 ### Behoben

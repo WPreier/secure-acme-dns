@@ -385,7 +385,7 @@ func (s *Server) handleUIRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		_ = s.manager.IssueOrRenew(ctx, id)
 	}()
@@ -611,7 +611,7 @@ func (s *Server) handleAPIRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("sync") == "1" {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 		defer cancel()
 		if err := s.manager.IssueOrRenew(ctx, id); err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
@@ -622,7 +622,7 @@ func (s *Server) handleAPIRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		_ = s.manager.IssueOrRenew(ctx, id)
 	}()
