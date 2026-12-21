@@ -128,14 +128,38 @@ func TestWebAndAPI(t *testing.T) {
 		t.Fatalf("Self-signed issue failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 6. Web UI requires Basic Auth and renders dashboard + internal CA section
+	// 6. Web UI requires Basic Auth and renders dashboard + internal CA section (DE default)
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.168.36.55:50002"
 	req.SetBasicAuth("admin", "secret")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Interne CA") {
-		t.Fatalf("UI render failed: code=%d", rec.Code)
+		t.Fatalf("UI render DE failed: code=%d", rec.Code)
+	}
+
+	// 7. Web UI language switch to EN via ?lang=en + cookie persistence
+	req = httptest.NewRequest(http.MethodGet, "/?lang=en", nil)
+	req.RemoteAddr = "192.168.36.55:50002"
+	req.SetBasicAuth("admin", "secret")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Internal CA &amp; Self-Signed Certificates") {
+		t.Fatalf("UI render EN failed: code=%d", rec.Code)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 || cookies[0].Name != "lang" || cookies[0].Value != "en" {
+		t.Fatalf("expected lang=en cookie, got %+v", cookies)
+	}
+	// Follow-up request with cookie stays EN
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "192.168.36.55:50002"
+	req.SetBasicAuth("admin", "secret")
+	req.AddCookie(cookies[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Managed Domains") {
+		t.Fatalf("UI render EN via cookie failed: code=%d", rec.Code)
 	}
 }
 

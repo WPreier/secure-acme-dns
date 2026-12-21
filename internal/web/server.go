@@ -251,6 +251,7 @@ type uiDomainView struct {
 }
 
 type uiPageData struct {
+	T                  uiText
 	Env                string
 	IsProd             bool
 	HasRenewing        bool
@@ -269,7 +270,7 @@ type uiPageData struct {
 	GeneratedCert      *localca.IssuedCert
 }
 
-func (s *Server) buildPageData(flashKind, flashMsg string, generated *localca.IssuedCert) uiPageData {
+func (s *Server) buildPageData(t uiText, flashKind, flashMsg string, generated *localca.IssuedCert) uiPageData {
 	now := time.Now().UTC()
 	recs := s.store.List()
 	views := make([]uiDomainView, 0, len(recs))
@@ -312,6 +313,7 @@ func (s *Server) buildPageData(flashKind, flashMsg string, generated *localca.Is
 	}
 
 	return uiPageData{
+		T:                  t,
 		Env:                strings.ToUpper(s.cfg.ACMEEnv),
 		IsProd:             s.cfg.ACMEEnv == config.EnvProduction,
 		HasRenewing:        hasRenewing,
@@ -336,14 +338,16 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data := s.buildPageData(r.URL.Query().Get("kind"), r.URL.Query().Get("msg"), nil)
+	t := resolveLang(w, r)
+	data := s.buildPageData(t, r.URL.Query().Get("kind"), r.URL.Query().Get("msg"), nil)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = s.tmpl.Execute(w, data)
 }
 
 func (s *Server) handleUIAddDomain(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	if err := r.ParseForm(); err != nil {
-		redirectFlash(w, r, "error", "Ungültiges Formular")
+		redirectFlash(w, r, "error", t.MsgInvalidForm)
 		return
 	}
 	domain := strings.TrimSpace(r.FormValue("domain"))
@@ -369,19 +373,20 @@ func (s *Server) handleUIAddDomain(w http.ResponseWriter, r *http.Request) {
 		WebhookSecret: whSecret,
 	})
 	if err != nil {
-		redirectFlash(w, r, "error", "Fehler beim Anlegen: "+err.Error())
+		redirectFlash(w, r, "error", t.MsgAddError+err.Error())
 		return
 	}
 	s.store.Log("INFO", rec.Domain, fmt.Sprintf("Domain angelegt (CNAME-Ziel: %s)", s.manager.ChallengeTarget(rec.Subdomain)))
-	redirectFlash(w, r, "ok", fmt.Sprintf("Domain %s angelegt. CNAME setzen: %s -> %s",
+	redirectFlash(w, r, "ok", fmt.Sprintf(t.MsgDomainAddedFmt,
 		rec.Domain, acmeclient.ChallengeRecordName(rec.Domain), s.manager.ChallengeTarget(rec.Subdomain)))
 }
 
 func (s *Server) handleUIRenew(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	id := r.PathValue("id")
 	rec, err := s.store.Get(id)
 	if err != nil {
-		redirectFlash(w, r, "error", "Domain nicht gefunden")
+		redirectFlash(w, r, "error", t.MsgDomainNotFound)
 		return
 	}
 	go func() {
@@ -389,31 +394,34 @@ func (s *Server) handleUIRenew(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_ = s.manager.IssueOrRenew(ctx, id)
 	}()
-	redirectFlash(w, r, "ok", fmt.Sprintf("Erneuerung für %s wurde im Hintergrund gestartet.", rec.Domain))
+	redirectFlash(w, r, "ok", fmt.Sprintf(t.MsgRenewStartedFmt, rec.Domain))
 }
 
 func (s *Server) handleUIDelete(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	id := r.PathValue("id")
 	if err := s.store.Delete(id); err != nil {
-		redirectFlash(w, r, "error", "Löschen fehlgeschlagen: "+err.Error())
+		redirectFlash(w, r, "error", t.MsgDeleteError+err.Error())
 		return
 	}
 	s.store.Log("INFO", id, "Domain gelöscht")
-	redirectFlash(w, r, "ok", "Domain gelöscht.")
+	redirectFlash(w, r, "ok", t.MsgDomainDeleted)
 }
 
 func (s *Server) handleUITestWebhook(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	id := r.PathValue("id")
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := s.manager.TestWebhook(ctx, id); err != nil {
-		redirectFlash(w, r, "error", "Test-Webhook fehlgeschlagen: "+err.Error())
+		redirectFlash(w, r, "error", t.MsgWebhookError+err.Error())
 		return
 	}
-	redirectFlash(w, r, "ok", "Test-Webhook erfolgreich gesendet.")
+	redirectFlash(w, r, "ok", t.MsgWebhookOK)
 }
 
 func (s *Server) handleUICheckCNAME(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	id := r.PathValue("id")
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -423,19 +431,40 @@ func (s *Server) handleUICheckCNAME(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.OK {
-		redirectFlash(w, r, "ok", res.Message)
+		msg := t.MsgCNAMEOneOK
+		if len(res.Checks) > 1 {
+			msg = fmt.Sprintf(t.MsgCNAMEAllOKFmt, len(res.Checks))
+		}
+		redirectFlash(w, r, "ok", msg)
 	} else {
-		redirectFlash(w, r, "error", res.Message)
+		msg := res.Message
+		if t.LangCode == "en" {
+			var parts []string
+			for _, ch := range res.Checks {
+				if !ch.OK {
+					if ch.ActualTarget != "" {
+						parts = append(parts, fmt.Sprintf("%s: points to %s instead of %s", ch.ChallengeName, ch.ActualTarget, res.ExpectedTarget))
+					} else {
+						parts = append(parts, fmt.Sprintf("%s: no CNAME found (expected %s)", ch.ChallengeName, res.ExpectedTarget))
+					}
+				}
+			}
+			if len(parts) > 0 {
+				msg = t.MsgCNAMEFailPrefix + strings.Join(parts, " | ")
+			}
+		}
+		redirectFlash(w, r, "error", msg)
 	}
 }
 
 func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
+	t := resolveLang(w, r)
 	if s.ca == nil {
-		redirectFlash(w, r, "error", "Interne CA nicht initialisiert")
+		redirectFlash(w, r, "error", t.MsgCANotInit)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		redirectFlash(w, r, "error", "Ungültiges Formular")
+		redirectFlash(w, r, "error", t.MsgInvalidForm)
 		return
 	}
 	cn := strings.TrimSpace(r.FormValue("common_name"))
@@ -474,12 +503,12 @@ func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
 		issued, err = s.ca.Issue(req)
 	}
 	if err != nil {
-		redirectFlash(w, r, "error", "Zertifikat konnte nicht erstellt werden: "+err.Error())
+		redirectFlash(w, r, "error", t.MsgCertCreateError+err.Error())
 		return
 	}
 	s.store.Log("INFO", issued.CommonName, fmt.Sprintf("Internes Zertifikat erstellt (%s, gültig bis %s)", mode, issued.NotAfter.Format("2006-01-02")))
 
-	data := s.buildPageData("ok", fmt.Sprintf("Zertifikat für %s wurde erstellt (unten kopierbar).", issued.CommonName), &issued)
+	data := s.buildPageData(t, "ok", fmt.Sprintf(t.MsgCertCreatedFmt, issued.CommonName), &issued)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = s.tmpl.Execute(w, data)
 }

@@ -6,6 +6,7 @@ Lizenz: Apache License, Version 2.0 (siehe LICENSE)
 
 # Changelog
 
+> **Sprache / Language:** **Deutsch** · [English](CHANGELOG.en.md)  
 > **Autoren / Pflege:** Wolfgang Preier (Entwickler / Projektleitung) & **Antigravity** (AI Co-Author, kein Maintainer)
 
 Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](https://semver.org/lang/de/) dokumentiert.
@@ -36,6 +37,13 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
+
+## [0.1.0] - 2026-12-21
+
+### Meilenstein (Minor Release)
+- **Zweisprachige Admin-Webseite (Deutsch / Englisch umschaltbar):** Neuer Sprachumschalter (`DE | EN`) in der Kopfzeile mit Cookie-Persistenz (`lang`) und `Accept-Language`-Fallback; sämtliche Oberflächen- und Statusmeldungen vollständig zweisprachig (`internal/web/i18n.go`).
+- **Vollständige englische Dokumentation (beide Sprachen gepflegt):** Englische Fassungen für alle aktiven Unterlagen ergänzt ([README.en.md](README.en.md), [docs/concept.en.md](docs/concept.en.md), [SECURITY.en.md](SECURITY.en.md), [CHANGELOG.en.md](CHANGELOG.en.md)) und mit den deutschen Originalen ([README.md](README.md), [docs/konzept.md](docs/konzept.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md)) vollständig abgeglichen.
+- **Gesamtprüfung aller Unterlagen:** Versionsstände, Komponentenübersicht (`internal/localca`, TLS 1.3/mTLS, Multi-SAN-CNAME-Prüfung, 1-Sekunden-TXT-TTL), `brz.co.at`-Konfiguration und SeDat-Sync-Dokumentation durchgehend aktualisiert und verifiziert.
 
 ## [0.0.19] - 2026-12-20
 

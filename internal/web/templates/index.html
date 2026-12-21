@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="{{.T.LangCode}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {{if .HasRenewing}}<meta http-equiv="refresh" content="5">{{end}}
-  <title>ACME DNS-01 Service</title>
+  <title>{{.T.PageTitle}}</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -30,6 +30,16 @@
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px;
     }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .lang-switch {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+      background: #0b1220;
+    }
+    .lang-switch a {
+      padding: 3px 10px; font-size: 0.78rem; font-weight: 600; color: var(--muted); text-decoration: none;
+    }
+    .lang-switch a.active { background: #0284c7; color: #fff; }
+    .lang-switch a:hover:not(.active) { color: var(--accent); }
     h1 { margin: 0; font-size: 1.45rem; }
     h2 { margin: 0 0 12px; font-size: 1.1rem; color: var(--accent); }
     .meta { color: var(--muted); font-size: 0.9rem; }
@@ -92,14 +102,18 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>ACME DNS-01 Service</h1>
-      <div class="meta">Zone: <code>{{.Zone}}</code> · NS: <code>{{.NSHost}}</code> · Auto-Renew alle {{.CheckIntervalHours}}h (ab &lt; {{.RenewBeforeDays}} Tagen)</div>
+      <h1>{{.T.PageTitle}}</h1>
+      <div class="meta">Zone: <code>{{.Zone}}</code> · NS: <code>{{.NSHost}}</code> · {{.T.AutoRenewMeta}} {{.CheckIntervalHours}}h ({{.T.AutoRenewDaysPrefix}} {{.RenewBeforeDays}} {{.T.AutoRenewDaysSuffix}})</div>
     </div>
-    <div>
+    <div class="header-right">
+      <div class="lang-switch" aria-label="Language">
+        <a href="/?lang=de" class="{{if eq .T.LangCode "de"}}active{{end}}">DE</a>
+        <a href="/?lang=en" class="{{if eq .T.LangCode "en"}}active{{end}}">EN</a>
+      </div>
       {{if .IsProd}}
-        <span class="badge badge-prod">LET'S ENCRYPT PRODUKTION</span>
+        <span class="badge badge-prod">{{.T.BadgeProd}}</span>
       {{else}}
-        <span class="badge badge-staging">LET'S ENCRYPT STAGING</span>
+        <span class="badge badge-staging">{{.T.BadgeStaging}}</span>
       {{end}}
     </div>
   </header>
@@ -111,24 +125,24 @@
   {{end}}
 
   <div class="stats">
-    <div class="stat"><div class="val">{{.CountTotal}}</div><div class="lbl">Verwaltete Domains</div></div>
-    <div class="stat"><div class="val" style="color:var(--ok)">{{.CountValid}}</div><div class="lbl">Gültige Zertifikate</div></div>
-    <div class="stat"><div class="val" style="color:var(--err)">{{.CountError}}</div><div class="lbl">Mit Fehler</div></div>
+    <div class="stat"><div class="val">{{.CountTotal}}</div><div class="lbl">{{.T.StatManaged}}</div></div>
+    <div class="stat"><div class="val" style="color:var(--ok)">{{.CountValid}}</div><div class="lbl">{{.T.StatValid}}</div></div>
+    <div class="stat"><div class="val" style="color:var(--err)">{{.CountError}}</div><div class="lbl">{{.T.StatError}}</div></div>
   </div>
 
   <div class="card">
-    <h2>Zertifikate</h2>
+    <h2>{{.T.SectionCerts}}</h2>
     {{if not .Domains}}
-      <p class="small">Noch keine Domains angelegt. Unten die erste Domain eintragen.</p>
+      <p class="small">{{.T.NoDomains}}</p>
     {{else}}
       <table>
         <thead>
           <tr>
-            <th>Domain</th>
-            <th>DNS CNAME (einmalig setzen)</th>
-            <th>Status &amp; Gültigkeit</th>
-            <th>Webhook</th>
-            <th>Aktionen</th>
+            <th>{{.T.ColDomain}}</th>
+            <th>{{.T.ColCNAME}}</th>
+            <th>{{.T.ColStatus}}</th>
+            <th>{{.T.ColWebhook}}</th>
+            <th>{{.T.ColActions}}</th>
           </tr>
         </thead>
         <tbody>
@@ -145,7 +159,7 @@
             <td>
               <span class="badge badge-{{.Status}}">{{.Status}}</span>
               {{if .HasCert}}
-                <div class="small">Bis {{.NotAfterStr}} (<strong>{{.DaysLeft}} Tage</strong>)</div>
+                <div class="small">{{$.T.ValidUntil}} {{.NotAfterStr}} (<strong>{{.DaysLeft}} {{$.T.Days}}</strong>)</div>
                 <div class="small">{{.Issuer}}</div>
               {{end}}
               {{if .LastError}}
@@ -155,23 +169,23 @@
             <td>
               {{if .WebhookURL}}
                 <div class="small"><code>{{.WebhookURL}}</code></div>
-                {{if .LastWebhookStatus}}<div class="small">Letzter Lauf: {{.LastWebhookStatus}}</div>{{end}}
+                {{if .LastWebhookStatus}}<div class="small">{{$.T.LastRun}} {{.LastWebhookStatus}}</div>{{end}}
               {{else}}
                 <span class="small">–</span>
               {{end}}
             </td>
             <td>
               <div class="actions">
-                <form method="post" action="/ui/domains/{{.ID}}/renew"><button class="primary" type="submit">Erneuern</button></form>
-                <a class="btn" href="/ui/domains/{{.ID}}/check-cname">CNAME prüfen</a>
+                <form method="post" action="/ui/domains/{{.ID}}/renew"><button class="primary" type="submit">{{$.T.BtnRenew}}</button></form>
+                <a class="btn" href="/ui/domains/{{.ID}}/check-cname">{{$.T.BtnCheckCNAME}}</a>
                 {{if .WebhookURL}}
-                  <form method="post" action="/ui/domains/{{.ID}}/test-webhook"><button type="submit">Webhook testen</button></form>
+                  <form method="post" action="/ui/domains/{{.ID}}/test-webhook"><button type="submit">{{$.T.BtnTestWebhook}}</button></form>
                 {{end}}
                 {{if .HasCert}}
                   <a class="btn" href="/ui/domains/{{.ID}}/fullchain.pem">fullchain.pem</a>
                   <a class="btn" href="/ui/domains/{{.ID}}/privkey.pem">privkey.pem</a>
                 {{end}}
-                <form method="post" action="/ui/domains/{{.ID}}/delete" onsubmit="return confirm('Domain {{.Domain}} wirklich löschen?');"><button class="danger" type="submit">Löschen</button></form>
+                <form method="post" action="/ui/domains/{{.ID}}/delete" onsubmit="return confirm('{{$.T.ConfirmDeletePrefix}}{{.Domain}}{{$.T.ConfirmDeleteSuffix}}');"><button class="danger" type="submit">{{$.T.BtnDelete}}</button></form>
               </div>
             </td>
           </tr>
@@ -182,81 +196,81 @@
   </div>
 
   <div class="card">
-    <h2>Neue Domain anlegen</h2>
+    <h2>{{.T.SectionAddDomain}}</h2>
     <form method="post" action="/ui/domains">
       <div class="form-grid">
         <div>
-          <label for="domain">Domain (z. B. app.brz.co.at oder *.app.brz.co.at)</label>
-          <input id="domain" name="domain" required placeholder="app.brz.co.at">
+          <label for="domain">{{.T.LblDomain}}</label>
+          <input id="domain" name="domain" required placeholder="{{.T.PhDomain}}">
         </div>
         <div>
-          <label for="sans">Zusätzliche SANs (optional, Komma-getrennt)</label>
-          <input id="sans" name="sans" placeholder="www.app.brz.co.at">
+          <label for="sans">{{.T.LblSANs}}</label>
+          <input id="sans" name="sans" placeholder="{{.T.PhSANs}}">
         </div>
         <div>
-          <label for="subdomain">CNAME-Label unter {{.Zone}} (optional)</label>
-          <input id="subdomain" name="subdomain" placeholder="automatisch aus Domain">
+          <label for="subdomain">{{.T.LblSubdomainPrefix}} {{.Zone}} {{.T.LblSubdomainSuffix}}</label>
+          <input id="subdomain" name="subdomain" placeholder="{{.T.PhSubdomain}}">
         </div>
         <div>
-          <label for="webhook_url">App-Webhook-URL (optional)</label>
-          <input id="webhook_url" name="webhook_url" type="url" placeholder="https://intern.brz.co.at/hooks/cert">
+          <label for="webhook_url">{{.T.LblWebhookURL}}</label>
+          <input id="webhook_url" name="webhook_url" type="url" placeholder="{{.T.PhWebhookURL}}">
         </div>
         <div>
-          <label for="webhook_secret">Webhook HMAC-Secret (optional)</label>
-          <input id="webhook_secret" name="webhook_secret" type="password" placeholder="optionales Secret">
+          <label for="webhook_secret">{{.T.LblWebhookSecret}}</label>
+          <input id="webhook_secret" name="webhook_secret" type="password" placeholder="{{.T.PhWebhookSecret}}">
         </div>
       </div>
       <div style="margin-top: 14px;">
-        <button class="primary" type="submit">Domain anlegen</button>
+        <button class="primary" type="submit">{{.T.BtnAddDomain}}</button>
       </div>
     </form>
   </div>
 
   <div class="card">
-    <h2>Interne CA &amp; Selbstsignierte Zertifikate</h2>
+    <h2>{{.T.SectionCA}}</h2>
     <p class="small" style="margin-top:0;">
-      Eingebaute Root-CA (gültig bis {{.CARootValidUntil}}) für interne Dienste, SeDat-mTLS oder Tesla-Fahrtenbuch.
-      <a class="btn" href="/ui/ca/root.crt" style="margin-left:8px;">Root-CA herunterladen (ca.crt)</a>
+      {{.T.CAIntroPrefix}} {{.CARootValidUntil}}{{.T.CAIntroSuffix}}
+      <a class="btn" href="/ui/ca/root.crt" style="margin-left:8px;">{{.T.BtnDownloadCA}}</a>
     </p>
     <form method="post" action="/ui/ca/generate">
       <div class="form-grid">
         <div>
-          <label for="ca_cn">Common Name (z. B. kmbhelp oder sedat-kmbhelp)</label>
-          <input id="ca_cn" name="common_name" required placeholder="kmbhelp.kmbcloud.at">
+          <label for="ca_cn">{{.T.LblCACN}}</label>
+          <input id="ca_cn" name="common_name" required placeholder="{{.T.PhCACN}}">
         </div>
         <div>
-          <label for="ca_names">Hostnamen / IPs (Komma-getrennt)</label>
-          <input id="ca_names" name="names" placeholder="kmbhelp.kmbcloud.at, kmbhelp, 192.168.36.55">
+          <label for="ca_names">{{.T.LblCANames}}</label>
+          <input id="ca_names" name="names" placeholder="{{.T.PhCANames}}">
         </div>
         <div>
-          <label for="ca_mode">Typ</label>
+          <label for="ca_mode">{{.T.LblCAMode}}</label>
           <select id="ca_mode" name="mode">
-            <option value="ca-server">Internes CA-Serverzertifikat</option>
-            <option value="ca-client">mTLS-Client-Zertifikat (z. B. SeDat)</option>
-            <option value="selfsigned">Selbstsigniertes Zertifikat</option>
+            <option value="ca-server">{{.T.OptCAServer}}</option>
+            <option value="ca-client">{{.T.OptCAClient}}</option>
+            <option value="selfsigned">{{.T.OptSelfSigned}}</option>
           </select>
         </div>
         <div>
-          <label for="ca_days">Gültigkeit (Tage)</label>
+          <label for="ca_days">{{.T.LblCADays}}</label>
           <input id="ca_days" name="valid_days" type="number" value="365" min="1" max="3650">
         </div>
       </div>
       <div style="margin-top: 14px;">
-        <button class="primary" type="submit">Zertifikat erzeugen</button>
+        <button class="primary" type="submit">{{.T.BtnGenerateCert}}</button>
       </div>
     </form>
     {{if .GeneratedCert}}
       <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
         <div class="small" style="margin-bottom:8px;">
-          Erzeugt für <strong>{{.GeneratedCert.CommonName}}</strong> · Serial <code>{{.GeneratedCert.Serial}}</code> · gültig bis {{.GeneratedCert.NotAfter.Local.Format "02.01.2006 15:04"}}
+          {{.T.GenFor}} <strong>{{.GeneratedCert.CommonName}}</strong> · {{.T.GenSerial}} <code>{{.GeneratedCert.Serial}}</code> · {{.T.GenValidUntil}} {{.GeneratedCert.NotAfter.Local.Format "02.01.2006 15:04"}}
         </div>
         <div class="form-grid">
           <div>
-            <label>fullchain.pem (Zertifikat{{if not .GeneratedCert.SelfSigned}} + Root-CA{{end}})</label>
+            <label>{{if .GeneratedCert.SelfSigned}}{{.T.LblFullchain}}{{else}}{{.T.LblFullchainWithCA}}{{end}}</label>
             <textarea readonly>{{.GeneratedCert.FullchainPEM}}</textarea>
           </div>
           <div>
-            <label>privkey.pem (Privater Schlüssel)</label>
+            <label>{{.T.LblPrivkey}}</label>
             <textarea readonly>{{.GeneratedCert.PrivkeyPEM}}</textarea>
           </div>
         </div>
@@ -265,9 +279,9 @@
   </div>
 
   <div class="card">
-    <h2>Letzte Ereignisse</h2>
+    <h2>{{.T.SectionLogs}}</h2>
     {{if not .Logs}}
-      <p class="small">Noch keine Protokolleinträge.</p>
+      <p class="small">{{.T.NoLogs}}</p>
     {{else}}
       <div class="log-list">
         {{range .Logs}}
