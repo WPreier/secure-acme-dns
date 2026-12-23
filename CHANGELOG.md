@@ -103,7 +103,7 @@ Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
 ### Hinzugefügt
 - Neues verbindliches Architektur- und Betriebskonzept [docs/konzept.md](docs/konzept.md) für den schlanken, rein internen `acme-dns-service` (Let’s Encrypt DNS-01, zentrale Schlüsselerstellung, Auto-Renew, Web-UI & Webhooks).
-- Archiv-Hinweis [docs/archiv/README.md](docs/archiv/README.md).
+- Archiv-Hinweis [docs/archiv/README.md](https://github.com/WPreier/secure-acme-dns/blob/827d5dd57682a5268c0716fdba7cf5f6d2500ed6/docs/archiv/README.md).
 
 ### Geändert
 - Alle veralteten Planungs- und Labor-Dokumente (`0.0.1`–`0.0.9`) nach `docs/archiv/` verschoben.

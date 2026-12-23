@@ -4,7 +4,7 @@
 
 > **Language / Sprache:** [Deutsch](konzept.md) · **English**  
 > **Date:** 2026-12-21 · **Version:** `0.1.0` · **Owner:** Wolfgang Preier  
-> **Status:** Binding current architecture and operations baseline. All older planning and lab documents (`0.0.1`–`0.0.9`) are archived in [docs/archiv/](archiv/README.md) and **superseded**.
+> **Status:** Binding current architecture and operations baseline. All older planning and lab documents (`0.0.1`–`0.0.9`) are **superseded** and remain available only in the [Git history](https://github.com/WPreier/secure-acme-dns/tree/827d5dd57682a5268c0716fdba7cf5f6d2500ed6/docs/archiv).
 
 ---
 

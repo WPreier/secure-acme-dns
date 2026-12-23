@@ -75,4 +75,4 @@ All notable changes to **secure-acme-dns** are documented following [SemVer 2.0.
 ## [0.0.11] - 2026-12-19
 
 ### Rebuilt
-- Replaced the earlier Pebble/compliance lab (`0.0.1`–`0.0.9`, archived in [docs/archiv/](docs/archiv/README.md)) with the streamlined, single-binary **acme-dns-service** for purely internal Let’s Encrypt DNS-01 operation (`github.com/miekg/dns` + `golang.org/x/crypto/acme`).
+- Replaced the earlier Pebble/compliance lab (`0.0.1`–`0.0.9`, archived in [docs/archiv/](https://github.com/WPreier/secure-acme-dns/tree/827d5dd57682a5268c0716fdba7cf5f6d2500ed6/docs/archiv)) with the streamlined, single-binary **acme-dns-service** for purely internal Let’s Encrypt DNS-01 operation (`github.com/miekg/dns` + `golang.org/x/crypto/acme`).
