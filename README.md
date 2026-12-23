@@ -32,7 +32,7 @@ GOTOOLCHAIN=auto make build-linux
 bash deploy/install-debian13.sh
 ```
 
-*(Legt Benutzer `acmedns`, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service` und die systemd-Unit an, überschreibt eine bestehende `config.json` nicht und startet den Dienst direkt.)*
+*(Legt Benutzer `acmedns`, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service` und die systemd-Unit an, erzeugt bei einer Neuinstallation zufällige Werte für `api_token` und `ui_pass`, überschreibt eine bestehende `config.json` nicht und startet den Dienst direkt. Enthält eine bestehende `config.json` noch die Platzhalter aus `config.example.json`, bricht das Skript ab, bevor es etwas ändert. Auch der Dienst selbst startet mit diesen Platzhaltern nicht.)*
 
 Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `dns_listen`, `api_token`, `ui_user`, `ui_pass`, optional `tls_enabled`/`tls_require_client_cert`/`allowed_cidrs`) und danach `sudo systemctl restart acme-dns-service` ausführen.  
 Zum ersten Test `"acme_env": "staging"` stehen lassen – danach auf `"production"` umstellen.

@@ -42,6 +42,13 @@ func main() {
 		log.Fatalf("Konfiguration laden fehlgeschlagen: %v", err)
 	}
 
+	if cfg.APIToken == "" {
+		log.Printf("WARNUNG: api_token ist leer, die REST-API ist ohne Anmeldung erreichbar")
+	}
+	if cfg.UIUser == "" && cfg.UIPass == "" {
+		log.Printf("WARNUNG: ui_user und ui_pass sind leer, die Webseite ist ohne Anmeldung erreichbar")
+	}
+
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
 		log.Fatalf("Datenspeicher öffnen fehlgeschlagen: %v", err)
