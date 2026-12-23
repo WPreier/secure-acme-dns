@@ -201,3 +201,65 @@ func TestProxyHMACAuth(t *testing.T) {
 		t.Fatalf("expected 200 with valid proxy HMAC, got %d", rec.Code)
 	}
 }
+
+func newTestServer(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	st, err := store.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := localca.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dnsSrv := dns01.NewServer(cfg.Zone, cfg.NSHost, cfg.NSIP, cfg.SOAEmail)
+	srv, err := NewServer(cfg, st, acmeclient.NewManager(cfg, st, dnsSrv, webhook.NewSender()), ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv.Handler(), st
+}
+
+func TestCrossOriginRequestsAreRejected(t *testing.T) {
+	h, st := newTestServer(t)
+	cases := []struct {
+		name    string
+		method  string
+		path    string
+		headers map[string]string
+		blocked bool
+	}{
+		{"cross-site form", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "cross-site"}, true},
+		{"same-site subdomain", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "same-site"}, true},
+		{"foreign Origin without Sec-Fetch-Site", "POST", "/ui/domains/a-example/delete", map[string]string{"Origin": "http://evil.example"}, true},
+		{"API without token", "POST", "/api/v1/certs", map[string]string{"Sec-Fetch-Site": "cross-site"}, true},
+		{"own form", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "same-origin"}, false},
+		{"own form over plain HTTP", "POST", "/ui/domains/a-example/delete", map[string]string{"Origin": "http://example.com"}, false},
+		{"API client without browser headers", "DELETE", "/api/v1/certs/a-example", nil, false},
+		{"link from foreign page", "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := st.Get("a-example"); err != nil {
+				if _, err := st.Add(store.DomainRecord{Domain: "a.example"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := httptest.NewRequest(tc.method, tc.path, nil) // Host: example.com
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if blocked := rec.Code == http.StatusForbidden; blocked != tc.blocked {
+				t.Fatalf("code = %d, want blocked = %v", rec.Code, tc.blocked)
+			}
+			_, err := st.Get("a-example")
+			if wantDeleted := !tc.blocked && tc.method != "GET"; (err != nil) != wantDeleted {
+				t.Fatalf("deleted = %v, want %v", err != nil, wantDeleted)
+			}
+		})
+	}
+}

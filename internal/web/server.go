@@ -39,6 +39,7 @@ type Server struct {
 	allowedNets  []*net.IPNet
 	tmpl         *template.Template
 	mux          *http.ServeMux
+	csrf         *http.CrossOriginProtection
 }
 
 // NewServer creates a new web & API HTTP server.
@@ -59,6 +60,7 @@ func NewServer(cfg config.Config, st *store.Store, mgr *acmeclient.Manager, ca *
 		allowedNets: nets,
 		tmpl:        tmpl,
 		mux:         http.NewServeMux(),
+		csrf:        http.NewCrossOriginProtection(),
 	}
 	s.routes()
 	return s, nil
@@ -74,7 +76,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-// Handler returns the root HTTP handler wrapped with logging, CIDR allowlist, and optional proxy HMAC.
+// Handler returns the root HTTP handler wrapped with logging, CIDR allowlist, optional proxy HMAC, and CSRF protection.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -94,6 +96,13 @@ func (s *Server) Handler() http.Handler {
 				http.Error(w, "Ungültige Proxy-HMAC-Signatur", http.StatusForbidden)
 				return
 			}
+		}
+
+		// Browsers attach Basic Auth and client certificates to requests from foreign pages too.
+		if err := s.csrf.Check(r); err != nil {
+			log.Printf("[http] BLOCKED remote=%s method=%s path=%s reason=cross_origin_request", r.RemoteAddr, r.Method, r.URL.Path)
+			http.Error(w, resolveLang(w, r).ErrCrossOrigin, http.StatusForbidden)
+			return
 		}
 
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}

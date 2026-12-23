@@ -87,6 +87,9 @@ type uiText struct {
 	MsgCNAMEAllOKFmt      string
 	MsgCNAMEOneOK         string
 	MsgCNAMEFailPrefix    string
+
+	// Plain-text HTTP errors
+	ErrCrossOrigin        string
 }
 
 var textDE = uiText{
@@ -167,6 +170,8 @@ var textDE = uiText{
 	MsgCNAMEAllOKFmt:      "Alle %d CNAMEs sind korrekt eingerichtet.",
 	MsgCNAMEOneOK:         "CNAME ist korrekt eingerichtet.",
 	MsgCNAMEFailPrefix:    "CNAME-Fehler: ",
+
+	ErrCrossOrigin:        "Anfrage von einer fremden Webseite abgelehnt",
 }
 
 var textEN = uiText{
@@ -247,6 +252,8 @@ var textEN = uiText{
 	MsgCNAMEAllOKFmt:      "All %d CNAMEs are configured correctly.",
 	MsgCNAMEOneOK:         "CNAME is configured correctly.",
 	MsgCNAMEFailPrefix:    "CNAME error: ",
+
+	ErrCrossOrigin:        "Cross-origin request rejected",
 }
 
 func resolveLang(w http.ResponseWriter, r *http.Request) uiText {
