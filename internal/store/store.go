@@ -129,7 +129,24 @@ func Open(dataDir string) (*Store, error) {
 	if s.state.Domains == nil {
 		s.state.Domains = make(map[string]*DomainRecord)
 	}
+	s.resetInterrupted(time.Now())
 	return s, nil
+}
+
+// resetInterrupted clears "renewing" left behind by a crash or restart: no order survives the process.
+func (s *Store) resetInterrupted(now time.Time) {
+	for _, d := range s.List() {
+		if d.Status != "renewing" {
+			continue
+		}
+		status := "pending"
+		if d.NotAfter.After(now) {
+			status = "valid"
+		}
+		_ = s.Update(d.ID, func(r *DomainRecord) { r.Status = status })
+		s.Log("WARN", d.Domain, i18n.Sprintf("Erneuerung wurde durch einen Neustart unterbrochen, Status zurückgesetzt auf %s",
+			"Renewal was interrupted by a restart, status reset to %s", status))
+	}
 }
 
 func (s *Store) statePath() string {
