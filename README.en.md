@@ -34,7 +34,7 @@ bash deploy/install-debian13.sh
 
 *(Creates the `acmedns` user, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service`, and the systemd unit, generates random values for `api_token` and `ui_pass` on a fresh install, preserves an existing `config.json`, and starts the service immediately. If an existing `config.json` still contains the placeholders from `config.example.json`, the script aborts before changing anything. The service itself also refuses to start with these placeholders.)*
 
-Edit `/etc/acme-dns-service/config.json` (`zone`, `ns_host`, `ns_ip`, `dns_listen`, `api_token`, `ui_user`, `ui_pass`, optionally `tls_enabled`/`tls_require_client_cert`/`allowed_cidrs`), then run `sudo systemctl restart acme-dns-service`.  
+Edit `/etc/acme-dns-service/config.json` (`zone`, `ns_host`, `ns_ip`, `dns_listen`, `api_token`, `ui_user`, `ui_pass`, optionally `tls_enabled`/`tls_require_client_cert`/`allowed_cidrs`), then run `sudo systemctl restart acme-dns-service`. The automatic server certificate (`tls_auto`) picks up changes to `tls_sans`, `ns_host`, or `ns_ip` on this restart.  
 Keep `"acme_env": "staging"` for your initial test — then switch to `"production"`.
 
 ### 3. Check systemd status & live journal
@@ -114,7 +114,7 @@ After every renewal, the service sends an HTTP `POST` to your `webhook_url`:
 
 When a reverse proxy such as **SeDat** (e.g. on `kmbhelp`) pulls certificates via `/usr/local/sbin/sync-sedat-cert.sh` from `/api/v1/certs/{id}/fullchain.pem` and `/privkey.pem`:
 
-> **Important (avoid `HTTP 404`):** `CERT_ID` in `/etc/sedat/acme-sync.env` must match the exact **ID (slug)** shown in the dashboard (e.g. `sedat-ppc-at` instead of `ppc-at` if the primary domain was changed or recreated). The endpoint also returns `404` until the certificate status is `valid`.
+> **Important (avoid `HTTP 404`):** `CERT_ID` in `/etc/sedat/acme-sync.env` must match the exact **ID (slug)** shown in the dashboard (e.g. `sedat-ppc-at` instead of `ppc-at` if the primary domain was changed or recreated). The endpoint also returns `404` until a certificate has been issued for the entry for the first time. After that it always returns the most recently issued certificate regardless of status (including `renewing` or `error`), even if it has expired. Pull clients should therefore check the expiry date.
 
 You can list all existing `id` values and their status via the API at any time:
 ```bash

@@ -43,11 +43,16 @@ Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 ### Sicherheit
 - **Öffentliche Platzhalter gesperrt:** Der Dienst startet nicht mehr, wenn `api_token` oder `ui_pass` noch den Platzhalter aus `config.example.json` enthält. Leere Zugangsdaten bleiben erlaubt, werden beim Start aber als Warnung protokolliert.
 - **Installationsskript:** Erzeugt bei einer Neuinstallation zufällige Werte für `api_token` und `ui_pass`. Bei einem Update mit Platzhaltern bricht es ab, bevor der laufende Dienst gestoppt wird.
+- **CSRF-Schutz:** Schreibende Anfragen fremder Webseiten an Web-UI und REST-API werden mit `403` abgelehnt. API-Clients ohne Browser sind nicht betroffen.
 
 ### Behoben
 - **Root-CA:** Fehlt nur `ca.crt` oder nur `ca.key`, meldet der Dienst einen Fehler, statt die verbliebene Datei mit einer neuen CA zu überschreiben.
 - **Version:** Das Binary liest seine Version aus `VERSION` und meldet nicht mehr `0.0.14`.
 - **CI:** Data Race im Test `TestCheckCNAMEVerifiesAllSANs` behoben. `make test-race` führt dieselbe Prüfung wie die CI lokal aus.
+- **Serverzertifikat:** Geänderte `tls_sans`, `ns_host` oder `ns_ip` gelten ab dem nächsten Neustart. Bisher blieb das alte Zertifikat in Gebrauch, bis es weniger als 30 Tage gültig war.
+- **Hängender Status:** Ein nach einem Absturz verbliebener Status `renewing` wird beim Start auf `valid` oder `pending` zurückgesetzt und protokolliert.
+- **Englische Oberfläche:** Ereignisse, Webhook-Status und Fehlermeldungen erscheinen in der gewählten Sprache. Die API liefert zusätzlich `last_error_en`, `last_webhook_status_en` und `message_en`. Ältere Einträge und das systemd-Journal bleiben deutsch.
+- **Doku zum PEM-Download:** `404` kommt nur, solange noch nie ein Zertifikat ausgestellt wurde, nicht bei jedem Status außer `valid`.
 
 ### Entfernt
 - Abgelöste Planungs- und Labor-Dokumente unter `docs/archiv/`. Sie bleiben in der Git-Historie erhalten.

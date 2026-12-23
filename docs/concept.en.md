@@ -58,7 +58,7 @@ The entire service runs as **a single static Go binary** (`cmd/acme-dns-service`
 3. **Access control:**
    - Transport: TLS 1.3 + optional mTLS (client certificate signed by the internal Root CA)
    - Network: `allowed_cidrs` + optional proxy HMAC (`X-Proxy-Time` + `X-Proxy-Signature`)
-   - Web UI: HTTP Basic Auth (`ui_user` / `ui_pass`)
+   - Web UI: HTTP Basic Auth (`ui_user` / `ui_pass`); state-changing requests from foreign websites are rejected (CSRF protection)
    - REST API: `Authorization: Bearer <api_token>`
    - Outbound webhooks: `X-Signature-256: sha256=<HMAC-SHA256>` (`webhook_secret`)
 4. **Systemd hardening:** Dedicated unprivileged user `acmedns`, `AmbientCapabilities=CAP_NET_BIND_SERVICE` for port 53, `ProtectSystem=strict`, `NoNewPrivileges=yes`, write access restricted to `/var/lib/acme-dns-service`.
@@ -71,4 +71,4 @@ The entire service runs as **a single static Go binary** (`cmd/acme-dns-service`
 2. **Installation:** Set up the binary, `config.json` (starting with `"acme_env": "staging"`), and `acme-dns-service.service` (see [README.en.md](../README.en.md)).
 3. **Staging test:** Add the first domain in the Web UI, configure the displayed `_acme-challenge` CNAMEs, click **“Check CNAME”** → **“Renew”** → optionally test webhook.
 4. **Switch to production:** Change `"acme_env"` to `"production"` in `config.json`, restart the service, and re-issue the certificate. From then on, the 6-hour scheduler handles renewals automatically.
-5. **SeDat sync (`CERT_ID`):** For pull clients like `sync-sedat-cert.sh` (`/etc/sedat/acme-sync.env`), `CERT_ID` must always match the exact `id` (primary domain slug from the dashboard or `GET /api/v1/certs`) — otherwise, or while status is not `valid`, the download endpoint returns `HTTP 404`. `deploy/install-debian13.sh` prints a reminder on every update.
+5. **SeDat sync (`CERT_ID`):** For pull clients like `sync-sedat-cert.sh` (`/etc/sedat/acme-sync.env`), `CERT_ID` must always match the exact `id` (primary domain slug from the dashboard or `GET /api/v1/certs`) — otherwise, or until a certificate has been issued for the first time, the download endpoint returns `HTTP 404`. An existing certificate is returned regardless of status. `deploy/install-debian13.sh` prints a reminder on every update.

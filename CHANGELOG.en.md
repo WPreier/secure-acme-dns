@@ -16,11 +16,16 @@ All notable changes to **secure-acme-dns** are documented following [SemVer 2.0.
 ### Security
 - **Public placeholders rejected:** The service no longer starts while `api_token` or `ui_pass` still contains the placeholder from `config.example.json`. Empty credentials remain allowed but are logged as a warning at startup.
 - **Install script:** Generates random values for `api_token` and `ui_pass` on a fresh install. When updating a config that still contains placeholders, it aborts before stopping the running service.
+- **CSRF protection:** State-changing requests from foreign websites to the web UI and REST API are rejected with `403`. Non-browser API clients are not affected.
 
 ### Fixed
 - **Root CA:** If only `ca.crt` or only `ca.key` is missing, the service reports an error instead of overwriting the remaining file with a new CA.
 - **Version:** The binary reads its version from `VERSION` and no longer reports `0.0.14`.
 - **CI:** Fixed a data race in the `TestCheckCNAMEVerifiesAllSANs` test. `make test-race` runs the same check as CI locally.
+- **Server certificate:** Changes to `tls_sans`, `ns_host`, or `ns_ip` take effect on the next restart. Previously the old certificate stayed in use until it had less than 30 days left.
+- **Stuck status:** A `renewing` status left behind by a crash is reset to `valid` or `pending` at startup and logged.
+- **English UI:** Events, webhook status, and error messages appear in the selected language. The API additionally returns `last_error_en`, `last_webhook_status_en`, and `message_en`. Older entries and the systemd journal remain German.
+- **PEM download docs:** `404` is only returned until a certificate has been issued for the first time, not for every status other than `valid`.
 
 ### Removed
 - Superseded planning and lab documents under `docs/archiv/`. They remain available in the Git history.
