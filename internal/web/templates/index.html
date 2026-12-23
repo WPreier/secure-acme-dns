@@ -162,14 +162,14 @@
                 <div class="small">{{$.T.ValidUntil}} {{.NotAfterStr}} (<strong>{{.DaysLeft}} {{$.T.Days}}</strong>)</div>
                 <div class="small">{{.Issuer}}</div>
               {{end}}
-              {{if .LastError}}
-                <div class="err-text">{{.LastError}}</div>
+              {{if .ErrorMsg}}
+                <div class="err-text">{{.ErrorMsg}}</div>
               {{end}}
             </td>
             <td>
               {{if .WebhookURL}}
                 <div class="small"><code>{{.WebhookURL}}</code></div>
-                {{if .LastWebhookStatus}}<div class="small">{{$.T.LastRun}} {{.LastWebhookStatus}}</div>{{end}}
+                {{if .WebhookMsg}}<div class="small">{{$.T.LastRun}} {{.WebhookMsg}}</div>{{end}}
               {{else}}
                 <span class="small">–</span>
               {{end}}
@@ -289,7 +289,7 @@
             <span class="small">{{.Time.Local.Format "02.01. 15:04:05"}}</span>
             <span class="lvl-{{.Level}}">[{{.Level}}]</span>
             {{if .Domain}}<strong>{{.Domain}}</strong>:{{end}}
-            {{.Message}}
+            {{.Msg}}
           </div>
         {{end}}
       </div>

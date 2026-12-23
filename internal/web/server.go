@@ -23,6 +23,7 @@ import (
 
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 	"github.com/WPreier/secure-acme-dns/internal/localca"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 )
@@ -87,13 +88,13 @@ func (s *Server) Handler() http.Handler {
 
 		if len(s.allowedNets) > 0 && !s.isIPAllowed(r.RemoteAddr) {
 			log.Printf("[http] BLOCKED remote=%s method=%s path=%s reason=ip_not_in_allowed_cidrs", r.RemoteAddr, r.Method, r.URL.Path)
-			http.Error(w, "Zugriff von dieser IP-Adresse nicht erlaubt", http.StatusForbidden)
+			http.Error(w, resolveLang(w, r).ErrIPNotAllowed, http.StatusForbidden)
 			return
 		}
 		if s.cfg.ProxyHMACSecret != "" && r.URL.Path != "/healthz" {
 			if !s.verifyProxyHMAC(r) {
 				log.Printf("[http] BLOCKED remote=%s method=%s path=%s reason=invalid_proxy_hmac", r.RemoteAddr, r.Method, r.URL.Path)
-				http.Error(w, "Ungültige Proxy-HMAC-Signatur", http.StatusForbidden)
+				http.Error(w, resolveLang(w, r).ErrProxyHMAC, http.StatusForbidden)
 				return
 			}
 		}
@@ -223,7 +224,7 @@ func (s *Server) withUIAuth(next http.HandlerFunc) http.HandlerFunc {
 			pOK := subtle.ConstantTimeCompare([]byte(p), []byte(s.cfg.UIPass)) == 1
 			if !ok || !uOK || !pOK {
 				w.Header().Set("WWW-Authenticate", `Basic realm="acme-dns-service"`)
-				http.Error(w, "Anmeldung erforderlich", http.StatusUnauthorized)
+				http.Error(w, resolveLang(w, r).ErrLoginRequired, http.StatusUnauthorized)
 				return
 			}
 		}
@@ -257,6 +258,13 @@ type uiDomainView struct {
 	DaysLeft       int
 	HasCert        bool
 	NotAfterStr    string
+	ErrorMsg       string
+	WebhookMsg     string
+}
+
+type uiLogView struct {
+	store.LogEntry
+	Msg string
 }
 
 type uiPageData struct {
@@ -272,7 +280,7 @@ type uiPageData struct {
 	Flash              string
 	FlashKind          string
 	Domains            []uiDomainView
-	Logs               []store.LogEntry
+	Logs               []uiLogView
 	CountTotal         int
 	CountValid         int
 	CountError         int
@@ -299,6 +307,8 @@ func (s *Server) buildPageData(t uiText, flashKind, flashMsg string, generated *
 			DomainRecord:   rec,
 			ChallengeNames: chalNames,
 			ExpectedTarget: s.manager.ChallengeTarget(rec.Subdomain),
+			ErrorMsg:       rec.ErrorText().In(t.LangCode),
+			WebhookMsg:     rec.WebhookText().In(t.LangCode),
 		}
 		if !rec.NotAfter.IsZero() {
 			v.HasCert = true
@@ -314,6 +324,12 @@ func (s *Server) buildPageData(t uiText, flashKind, flashMsg string, generated *
 			hasRenewing = true
 		}
 		views = append(views, v)
+	}
+
+	entries := s.store.Logs()
+	logs := make([]uiLogView, 0, len(entries))
+	for _, e := range entries {
+		logs = append(logs, uiLogView{LogEntry: e, Msg: e.Text().In(t.LangCode)})
 	}
 
 	caValid := ""
@@ -334,7 +350,7 @@ func (s *Server) buildPageData(t uiText, flashKind, flashMsg string, generated *
 		Flash:              flashMsg,
 		FlashKind:          flashKind,
 		Domains:            views,
-		Logs:               s.store.Logs(),
+		Logs:               logs,
 		CountTotal:         len(views),
 		CountValid:         validCount,
 		CountError:         errCount,
@@ -382,10 +398,10 @@ func (s *Server) handleUIAddDomain(w http.ResponseWriter, r *http.Request) {
 		WebhookSecret: whSecret,
 	})
 	if err != nil {
-		redirectFlash(w, r, "error", t.MsgAddError+err.Error())
+		redirectFlash(w, r, "error", t.MsgAddError+i18n.ErrText(err).In(t.LangCode))
 		return
 	}
-	s.store.Log("INFO", rec.Domain, fmt.Sprintf("Domain angelegt (CNAME-Ziel: %s)", s.manager.ChallengeTarget(rec.Subdomain)))
+	s.store.Log("INFO", rec.Domain, i18n.Sprintf("Domain angelegt (CNAME-Ziel: %s)", "Domain added (CNAME target: %s)", s.manager.ChallengeTarget(rec.Subdomain)))
 	redirectFlash(w, r, "ok", fmt.Sprintf(t.MsgDomainAddedFmt,
 		rec.Domain, acmeclient.ChallengeRecordName(rec.Domain), s.manager.ChallengeTarget(rec.Subdomain)))
 }
@@ -410,10 +426,10 @@ func (s *Server) handleUIDelete(w http.ResponseWriter, r *http.Request) {
 	t := resolveLang(w, r)
 	id := r.PathValue("id")
 	if err := s.store.Delete(id); err != nil {
-		redirectFlash(w, r, "error", t.MsgDeleteError+err.Error())
+		redirectFlash(w, r, "error", t.MsgDeleteError+i18n.ErrText(err).In(t.LangCode))
 		return
 	}
-	s.store.Log("INFO", id, "Domain gelöscht")
+	s.store.Log("INFO", id, i18n.Text{DE: "Domain gelöscht", EN: "Domain deleted"})
 	redirectFlash(w, r, "ok", t.MsgDomainDeleted)
 }
 
@@ -423,7 +439,7 @@ func (s *Server) handleUITestWebhook(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := s.manager.TestWebhook(ctx, id); err != nil {
-		redirectFlash(w, r, "error", t.MsgWebhookError+err.Error())
+		redirectFlash(w, r, "error", t.MsgWebhookError+i18n.ErrText(err).In(t.LangCode))
 		return
 	}
 	redirectFlash(w, r, "ok", t.MsgWebhookOK)
@@ -436,34 +452,14 @@ func (s *Server) handleUICheckCNAME(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	res, err := s.manager.CheckCNAME(ctx, id)
 	if err != nil {
-		redirectFlash(w, r, "error", err.Error())
+		redirectFlash(w, r, "error", t.MsgDomainNotFound)
 		return
 	}
-	if res.OK {
-		msg := t.MsgCNAMEOneOK
-		if len(res.Checks) > 1 {
-			msg = fmt.Sprintf(t.MsgCNAMEAllOKFmt, len(res.Checks))
-		}
-		redirectFlash(w, r, "ok", msg)
-	} else {
-		msg := res.Message
-		if t.LangCode == "en" {
-			var parts []string
-			for _, ch := range res.Checks {
-				if !ch.OK {
-					if ch.ActualTarget != "" {
-						parts = append(parts, fmt.Sprintf("%s: points to %s instead of %s", ch.ChallengeName, ch.ActualTarget, res.ExpectedTarget))
-					} else {
-						parts = append(parts, fmt.Sprintf("%s: no CNAME found (expected %s)", ch.ChallengeName, res.ExpectedTarget))
-					}
-				}
-			}
-			if len(parts) > 0 {
-				msg = t.MsgCNAMEFailPrefix + strings.Join(parts, " | ")
-			}
-		}
-		redirectFlash(w, r, "error", msg)
+	kind := "ok"
+	if !res.OK {
+		kind = "error"
 	}
+	redirectFlash(w, r, kind, res.Text().In(t.LangCode))
 }
 
 func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
@@ -512,10 +508,10 @@ func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
 		issued, err = s.ca.Issue(req)
 	}
 	if err != nil {
-		redirectFlash(w, r, "error", t.MsgCertCreateError+err.Error())
+		redirectFlash(w, r, "error", t.MsgCertCreateError+i18n.ErrText(err).In(t.LangCode))
 		return
 	}
-	s.store.Log("INFO", issued.CommonName, fmt.Sprintf("Internes Zertifikat erstellt (%s, gültig bis %s)", mode, issued.NotAfter.Format("2006-01-02")))
+	s.store.Log("INFO", issued.CommonName, i18n.Sprintf("Internes Zertifikat erstellt (%s, gültig bis %s)", "Internal certificate created (%s, valid until %s)", mode, issued.NotAfter.Format("2006-01-02")))
 
 	data := s.buildPageData(t, "ok", fmt.Sprintf(t.MsgCertCreatedFmt, issued.CommonName), &issued)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -524,7 +520,7 @@ func (s *Server) handleUICAGenerate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCARootDownload(w http.ResponseWriter, r *http.Request) {
 	if s.ca == nil {
-		http.Error(w, "Interne CA nicht verfügbar", http.StatusNotFound)
+		http.Error(w, resolveLang(w, r).ErrCAUnavailable, http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-pem-file")
@@ -589,7 +585,7 @@ func (s *Server) handleAPIAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
 	}
-	s.store.Log("INFO", rec.Domain, "Domain über API angelegt")
+	s.store.Log("INFO", rec.Domain, i18n.Text{DE: "Domain über API angelegt", EN: "Domain added via API"})
 	writeJSON(w, http.StatusCreated, s.toAPIResp(rec))
 }
 
@@ -627,7 +623,7 @@ func (s *Server) handleAPIUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, _ := s.store.Get(id)
-	s.store.Log("INFO", updated.Domain, "Webhook-Konfiguration über API aktualisiert")
+	s.store.Log("INFO", updated.Domain, i18n.Text{DE: "Webhook-Konfiguration über API aktualisiert", EN: "Webhook configuration updated via API"})
 	writeJSON(w, http.StatusOK, s.toAPIResp(updated))
 }
 
@@ -637,7 +633,7 @@ func (s *Server) handleAPIDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	s.store.Log("INFO", id, "Domain über API gelöscht")
+	s.store.Log("INFO", id, i18n.Text{DE: "Domain über API gelöscht", EN: "Domain deleted via API"})
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -707,7 +703,7 @@ func (s *Server) handleAPICAIssue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	s.store.Log("INFO", issued.CommonName, "Internes CA-Zertifikat über API ausgestellt")
+	s.store.Log("INFO", issued.CommonName, i18n.Text{DE: "Internes CA-Zertifikat über API ausgestellt", EN: "Internal CA certificate issued via API"})
 	writeJSON(w, http.StatusCreated, issued)
 }
 
@@ -722,7 +718,7 @@ func (s *Server) handleAPICASelfSigned(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	s.store.Log("INFO", issued.CommonName, "Selbstsigniertes Zertifikat über API erstellt")
+	s.store.Log("INFO", issued.CommonName, i18n.Text{DE: "Selbstsigniertes Zertifikat über API erstellt", EN: "Self-signed certificate created via API"})
 	writeJSON(w, http.StatusCreated, issued)
 }
 
@@ -730,7 +726,7 @@ func (s *Server) handleDownloadFullchain(w http.ResponseWriter, r *http.Request)
 	id := r.PathValue("id")
 	chainPEM, _, err := s.store.ReadCertFiles(id)
 	if err != nil {
-		http.Error(w, "Noch kein Zertifikat vorhanden", http.StatusNotFound)
+		http.Error(w, resolveLang(w, r).ErrNoCert, http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-pem-file")
@@ -742,7 +738,7 @@ func (s *Server) handleDownloadPrivkey(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, keyPEM, err := s.store.ReadCertFiles(id)
 	if err != nil {
-		http.Error(w, "Noch kein Schlüssel vorhanden", http.StatusNotFound)
+		http.Error(w, resolveLang(w, r).ErrNoKey, http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-pem-file")

@@ -24,6 +24,7 @@ import (
 
 	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/dns01"
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
@@ -107,7 +108,7 @@ func (m *Manager) IssueOrRenew(ctx context.Context, domainID string) error {
 	m.inFlightMu.Lock()
 	if m.inFlight[domainID] {
 		m.inFlightMu.Unlock()
-		return fmt.Errorf("Erneuerung für %s läuft bereits", rec.Domain)
+		return i18n.Errorf("Erneuerung für %s läuft bereits", "Renewal for %s is already running", rec.Domain)
 	}
 	m.inFlight[domainID] = true
 	m.inFlightMu.Unlock()
@@ -119,17 +120,17 @@ func (m *Manager) IssueOrRenew(ctx context.Context, domainID string) error {
 
 	_ = m.store.Update(domainID, func(d *store.DomainRecord) {
 		d.Status = "renewing"
-		d.LastError = ""
+		d.SetError(i18n.Text{})
 	})
-	m.store.Log("INFO", rec.Domain, fmt.Sprintf("Starte DNS-01 Ausstellung (%s)", m.cfg.ACMEEnv))
+	m.store.Log("INFO", rec.Domain, i18n.Sprintf("Starte DNS-01 Ausstellung (%s)", "Starting DNS-01 issuance (%s)", m.cfg.ACMEEnv))
 
 	err = m.runOrder(ctx, rec)
 	if err != nil {
 		_ = m.store.Update(domainID, func(d *store.DomainRecord) {
 			d.Status = "error"
-			d.LastError = err.Error()
+			d.SetError(i18n.ErrText(err))
 		})
-		m.store.Log("ERROR", rec.Domain, fmt.Sprintf("Fehler: %v", err))
+		m.store.Log("ERROR", rec.Domain, i18n.Sprintf("Fehler: %v", "Error: %v", err))
 		return err
 	}
 	return nil
@@ -168,19 +169,20 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 			}
 		}
 		if dnsChal == nil {
-			return fmt.Errorf("keine dns-01 Challenge für %s erhalten", authz.Identifier.Value)
+			return i18n.Errorf("keine dns-01 Challenge für %s erhalten", "no dns-01 challenge received for %s", authz.Identifier.Value)
 		}
 		txtVal, err := client.DNS01ChallengeRecord(dnsChal.Token)
 		if err != nil {
 			return fmt.Errorf("DNS01ChallengeRecord: %w", err)
 		}
 		if err := m.dns.AddTXT(targetFQDN, txtVal); err != nil {
-			return fmt.Errorf("TXT setzen: %w", err)
+			return i18n.Errorf("TXT setzen: %v", "publish TXT: %v", err)
 		}
 
-		m.store.Log("INFO", rec.Domain, fmt.Sprintf("TXT für %s veröffentlicht unter %s", authz.Identifier.Value, targetFQDN))
+		m.store.Log("INFO", rec.Domain, i18n.Sprintf("TXT für %s veröffentlicht unter %s", "TXT for %s published at %s", authz.Identifier.Value, targetFQDN))
 		if err := m.waitForDNS(ctx, ChallengeRecordName(authz.Identifier.Value), txtVal, 10*time.Second); err != nil {
-			m.store.Log("WARN", rec.Domain, fmt.Sprintf("Externe DNS-Vorprüfung für %s unvollständig (%v), versuche Let's Encrypt direkt", authz.Identifier.Value, err))
+			m.store.Log("WARN", rec.Domain, i18n.Sprintf("Externe DNS-Vorprüfung für %s unvollständig (%v), versuche Let's Encrypt direkt",
+				"External DNS pre-check for %s incomplete (%v), trying Let's Encrypt directly", authz.Identifier.Value, err))
 		}
 		_, acceptErr := client.Accept(ctx, dnsChal)
 		if acceptErr != nil {
@@ -204,7 +206,7 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 	// Generate fresh ECDSA P-256 key & CSR.
 	certKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return fmt.Errorf("Schlüssel erzeugen: %w", err)
+		return i18n.Errorf("Schlüssel erzeugen: %v", "generate key: %v", err)
 	}
 	csrTemplate := &x509.CertificateRequest{
 		Subject:  pkix.Name{CommonName: names[0]},
@@ -212,7 +214,7 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 	}
 	csrDER, err := x509.CreateCertificateRequest(rand.Reader, csrTemplate, certKey)
 	if err != nil {
-		return fmt.Errorf("CSR erzeugen: %w", err)
+		return i18n.Errorf("CSR erzeugen: %v", "create CSR: %v", err)
 	}
 
 	order, err = client.WaitOrder(ctx, order.URI)
@@ -225,12 +227,12 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 		return fmt.Errorf("ACME CreateOrderCert: %w", err)
 	}
 	if len(derChain) == 0 {
-		return fmt.Errorf("leere Zertifikatskette von Let's Encrypt erhalten")
+		return i18n.Errorf("leere Zertifikatskette von Let's Encrypt erhalten", "received empty certificate chain from Let's Encrypt")
 	}
 
 	leaf, err := x509.ParseCertificate(derChain[0])
 	if err != nil {
-		return fmt.Errorf("Zertifikat parsen: %w", err)
+		return i18n.Errorf("Zertifikat parsen: %v", "parse certificate: %v", err)
 	}
 
 	var chainPEM []byte
@@ -239,12 +241,12 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 	}
 	keyDER, err := x509.MarshalECPrivateKey(certKey)
 	if err != nil {
-		return fmt.Errorf("Schlüssel kodieren: %w", err)
+		return i18n.Errorf("Schlüssel kodieren: %v", "encode key: %v", err)
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
 
 	if err := m.store.SaveCertFiles(rec.ID, chainPEM, keyPEM); err != nil {
-		return fmt.Errorf("Zertifikatsdateien speichern: %w", err)
+		return i18n.Errorf("Zertifikatsdateien speichern: %v", "save certificate files: %v", err)
 	}
 
 	now := time.Now().UTC()
@@ -258,9 +260,10 @@ func (m *Manager) runOrder(ctx context.Context, rec store.DomainRecord) error {
 		d.Serial = serialHex
 		d.Issuer = issuerCN
 		d.LastRenewedAt = now
-		d.LastError = ""
+		d.SetError(i18n.Text{})
 	})
-	m.store.Log("INFO", rec.Domain, fmt.Sprintf("Zertifikat erfolgreich ausgestellt (gültig bis %s, Aussteller: %s)",
+	m.store.Log("INFO", rec.Domain, i18n.Sprintf("Zertifikat erfolgreich ausgestellt (gültig bis %s, Aussteller: %s)",
+		"Certificate issued successfully (valid until %s, issuer: %s)",
 		leaf.NotAfter.UTC().Format("2006-01-02 15:04 UTC"), issuerCN))
 
 	// Fire outgoing app webhook if configured.
@@ -278,39 +281,35 @@ func (m *Manager) TestWebhook(ctx context.Context, domainID string) error {
 		return err
 	}
 	if rec.WebhookURL == "" {
-		return fmt.Errorf("keine Webhook-URL für %s konfiguriert", rec.Domain)
+		return i18n.Errorf("keine Webhook-URL für %s konfiguriert", "no webhook URL configured for %s", rec.Domain)
 	}
 	chainPEM, keyPEM, _ := m.store.ReadCertFiles(rec.ID)
 	if err := m.webhooks.Send(ctx, rec, "cert.test", chainPEM, keyPEM); err != nil {
 		_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
-			d.LastWebhookAt = time.Now().UTC()
-			d.LastWebhookStatus = "Fehler: " + err.Error()
+			d.SetWebhookStatus(time.Now().UTC(), i18n.Sprintf("Fehler: %v", "Error: %v", err))
 		})
-		m.store.Log("ERROR", rec.Domain, fmt.Sprintf("Test-Webhook fehlgeschlagen: %v", err))
+		m.store.Log("ERROR", rec.Domain, i18n.Sprintf("Test-Webhook fehlgeschlagen: %v", "Test webhook failed: %v", err))
 		return err
 	}
 	_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
-		d.LastWebhookAt = time.Now().UTC()
-		d.LastWebhookStatus = "OK (Test)"
+		d.SetWebhookStatus(time.Now().UTC(), i18n.Same("OK (Test)"))
 	})
-	m.store.Log("INFO", rec.Domain, "Test-Webhook erfolgreich zugestellt")
+	m.store.Log("INFO", rec.Domain, i18n.Text{DE: "Test-Webhook erfolgreich zugestellt", EN: "Test webhook delivered successfully"})
 	return nil
 }
 
 func (m *Manager) notifyWebhook(ctx context.Context, rec store.DomainRecord, event string, chainPEM, keyPEM []byte) {
 	if err := m.webhooks.Send(ctx, rec, event, chainPEM, keyPEM); err != nil {
 		_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
-			d.LastWebhookAt = time.Now().UTC()
-			d.LastWebhookStatus = "Fehler: " + err.Error()
+			d.SetWebhookStatus(time.Now().UTC(), i18n.Sprintf("Fehler: %v", "Error: %v", err))
 		})
-		m.store.Log("WARN", rec.Domain, fmt.Sprintf("Webhook fehlgeschlagen: %v", err))
+		m.store.Log("WARN", rec.Domain, i18n.Sprintf("Webhook fehlgeschlagen: %v", "Webhook failed: %v", err))
 		return
 	}
 	_ = m.store.Update(rec.ID, func(d *store.DomainRecord) {
-		d.LastWebhookAt = time.Now().UTC()
-		d.LastWebhookStatus = "OK"
+		d.SetWebhookStatus(time.Now().UTC(), i18n.Same("OK"))
 	})
-	m.store.Log("INFO", rec.Domain, "App-Webhook erfolgreich benachrichtigt")
+	m.store.Log("INFO", rec.Domain, i18n.Text{DE: "App-Webhook erfolgreich benachrichtigt", EN: "App webhook notified successfully"})
 }
 
 // CNAMECheckEntry describes the outcome for a single _acme-challenge.<name> lookup.
@@ -319,7 +318,10 @@ type CNAMECheckEntry struct {
 	ChallengeName string `json:"challenge_name"`
 	ActualTarget  string `json:"actual_target,omitempty"`
 	Message       string `json:"message"`
+	MessageEN     string `json:"message_en"`
 }
+
+func (e *CNAMECheckEntry) setText(t i18n.Text) { e.Message, e.MessageEN = t.DE, t.EN }
 
 // CNAMECheckResult describes the outcome of a public DNS CNAME check across the primary domain and all SANs.
 type CNAMECheckResult struct {
@@ -328,8 +330,14 @@ type CNAMECheckResult struct {
 	ExpectedTarget string            `json:"expected_target"`
 	ActualTarget   string            `json:"actual_target,omitempty"`
 	Message        string            `json:"message"`
+	MessageEN      string            `json:"message_en"`
 	Checks         []CNAMECheckEntry `json:"checks,omitempty"`
 }
+
+func (r *CNAMECheckResult) setText(t i18n.Text) { r.Message, r.MessageEN = t.DE, t.EN }
+
+// Text returns the summary in both languages.
+func (r CNAMECheckResult) Text() i18n.Text { return i18n.Text{DE: r.Message, EN: r.MessageEN} }
 
 // CheckCNAME verifies that every _acme-challenge.<name> (primary domain + all SANs) points via CNAME to <subdomain>.<zone>.
 func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckResult, error) {
@@ -356,7 +364,12 @@ func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckRe
 	}
 
 	c := &dns.Client{Timeout: 5 * time.Second}
-	var problems []string
+	var problemsDE, problemsEN []string
+	fail := func(entry *CNAMECheckEntry, t i18n.Text) {
+		entry.setText(t)
+		problemsDE = append(problemsDE, entry.ChallengeName+": "+t.DE)
+		problemsEN = append(problemsEN, entry.ChallengeName+": "+t.EN)
+	}
 
 	for _, chalName := range chalNames {
 		entry := CNAMECheckEntry{ChallengeName: chalName}
@@ -367,8 +380,7 @@ func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckRe
 
 		reply, _, err := c.ExchangeContext(ctx, msg, m.cfg.PropagationResolver)
 		if err != nil {
-			entry.Message = fmt.Sprintf("DNS-Abfrage fehlgeschlagen: %v", err)
-			problems = append(problems, fmt.Sprintf("%s (%s)", chalName, entry.Message))
+			fail(&entry, i18n.Sprintf("DNS-Abfrage fehlgeschlagen: %v", "DNS query failed: %v", err))
 			res.Checks = append(res.Checks, entry)
 			continue
 		}
@@ -380,17 +392,15 @@ func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckRe
 				entry.ActualTarget = strings.ToLower(cn.Target)
 				if entry.ActualTarget == expected {
 					entry.OK = true
-					entry.Message = "OK"
+					entry.setText(i18n.Same("OK"))
 				} else {
-					entry.Message = fmt.Sprintf("zeigt auf %s statt %s", entry.ActualTarget, expected)
-					problems = append(problems, fmt.Sprintf("%s: %s", chalName, entry.Message))
+					fail(&entry, i18n.Sprintf("zeigt auf %s statt %s", "points to %s instead of %s", entry.ActualTarget, expected))
 				}
 				break
 			}
 		}
 		if !found {
-			entry.Message = fmt.Sprintf("kein CNAME gefunden (erwartet %s)", expected)
-			problems = append(problems, fmt.Sprintf("%s: %s", chalName, entry.Message))
+			fail(&entry, i18n.Sprintf("kein CNAME gefunden (erwartet %s)", "no CNAME found (expected %s)", expected))
 		}
 		res.Checks = append(res.Checks, entry)
 	}
@@ -399,18 +409,21 @@ func (m *Manager) CheckCNAME(ctx context.Context, domainID string) (CNAMECheckRe
 		res.ActualTarget = res.Checks[0].ActualTarget
 	}
 
-	if len(problems) == 0 {
+	if len(problemsDE) == 0 {
 		res.OK = true
 		if len(chalNames) == 1 {
-			res.Message = "CNAME ist korrekt eingerichtet."
+			res.setText(i18n.Text{DE: "CNAME ist korrekt eingerichtet.", EN: "CNAME is configured correctly."})
 		} else {
-			res.Message = fmt.Sprintf("Alle %d CNAMEs sind korrekt eingerichtet.", len(chalNames))
+			res.setText(i18n.Sprintf("Alle %d CNAMEs sind korrekt eingerichtet.", "All %d CNAMEs are configured correctly.", len(chalNames)))
 		}
 		return res, nil
 	}
 
 	res.OK = false
-	res.Message = "CNAME-Fehler: " + strings.Join(problems, " | ")
+	res.setText(i18n.Text{
+		DE: "CNAME-Fehler: " + strings.Join(problemsDE, " | "),
+		EN: "CNAME error: " + strings.Join(problemsEN, " | "),
+	})
 	return res, nil
 }
 
@@ -447,7 +460,7 @@ func (m *Manager) waitForDNS(ctx context.Context, chalName, expectedTXT string, 
 		case <-time.After(1500 * time.Millisecond):
 		}
 	}
-	return fmt.Errorf("TXT-Wert nach %s nicht über %s sichtbar", timeout, m.cfg.PropagationResolver)
+	return i18n.Errorf("TXT-Wert nach %s nicht über %s sichtbar", "TXT value not visible via %[2]s after %[1]s", timeout, m.cfg.PropagationResolver)
 }
 
 // NeedsRenewal returns true if the domain has no valid cert or is within the renewal window.

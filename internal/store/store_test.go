@@ -4,6 +4,8 @@ package store
 
 import (
 	"testing"
+
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 )
 
 func TestStorePersistenceAndCertFiles(t *testing.T) {
@@ -32,7 +34,7 @@ func TestStorePersistenceAndCertFiles(t *testing.T) {
 		t.Fatalf("unexpected cert files: %q %q %v", chain, key, err)
 	}
 
-	st.Log("INFO", rec.Domain, "Testlog")
+	st.Log("INFO", rec.Domain, i18n.Text{DE: "Testlog", EN: "Test log"})
 
 	// Re-open from disk and verify persistence
 	st2, err := Open(dir)
@@ -43,7 +45,7 @@ func TestStorePersistenceAndCertFiles(t *testing.T) {
 	if err != nil || got.Domain != "app1.brz.co.at" {
 		t.Fatalf("reloaded record mismatch: %+v %v", got, err)
 	}
-	if len(st2.Logs()) != 1 || st2.Logs()[0].Message != "Testlog" {
+	if len(st2.Logs()) != 1 || st2.Logs()[0].Text() != (i18n.Text{DE: "Testlog", EN: "Test log"}) {
 		t.Fatalf("reloaded logs mismatch: %+v", st2.Logs())
 	}
 }

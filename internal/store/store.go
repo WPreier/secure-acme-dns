@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 )
 
 var (
@@ -37,9 +39,27 @@ type DomainRecord struct {
 	Issuer            string    `json:"issuer,omitempty"`
 	LastRenewedAt     time.Time `json:"last_renewed_at,omitempty"`
 	LastError         string    `json:"last_error,omitempty"`
+	LastErrorEN       string    `json:"last_error_en,omitempty"`
 	LastWebhookAt     time.Time `json:"last_webhook_at,omitempty"`
 	LastWebhookStatus string    `json:"last_webhook_status,omitempty"`
+	LastWebhookEN     string    `json:"last_webhook_status_en,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
+}
+
+// SetError stores the last error in both languages. An empty Text clears it.
+func (d *DomainRecord) SetError(t i18n.Text) { d.LastError, d.LastErrorEN = t.DE, t.EN }
+
+// ErrorText returns the last error in both languages.
+func (d DomainRecord) ErrorText() i18n.Text { return i18n.Text{DE: d.LastError, EN: d.LastErrorEN} }
+
+// SetWebhookStatus stores the outcome of the last webhook delivery in both languages.
+func (d *DomainRecord) SetWebhookStatus(at time.Time, t i18n.Text) {
+	d.LastWebhookAt, d.LastWebhookStatus, d.LastWebhookEN = at, t.DE, t.EN
+}
+
+// WebhookText returns the last webhook status in both languages.
+func (d DomainRecord) WebhookText() i18n.Text {
+	return i18n.Text{DE: d.LastWebhookStatus, EN: d.LastWebhookEN}
 }
 
 // AllNames returns the primary domain plus any extra SANs without duplicates.
@@ -62,11 +82,15 @@ func (d DomainRecord) AllNames() []string {
 
 // LogEntry records a human-readable internal event for the web dashboard.
 type LogEntry struct {
-	Time    time.Time `json:"time"`
-	Level   string    `json:"level"` // INFO, WARN, ERROR
-	Domain  string    `json:"domain,omitempty"`
-	Message string    `json:"message"`
+	Time      time.Time `json:"time"`
+	Level     string    `json:"level"` // INFO, WARN, ERROR
+	Domain    string    `json:"domain,omitempty"`
+	Message   string    `json:"message"`
+	MessageEN string    `json:"message_en,omitempty"`
 }
+
+// Text returns the message in both languages.
+func (e LogEntry) Text() i18n.Text { return i18n.Text{DE: e.Message, EN: e.MessageEN} }
 
 type stateFile struct {
 	Domains map[string]*DomainRecord `json:"domains"`
@@ -254,20 +278,21 @@ func (s *Store) ReadCertFiles(id string) (fullchainPEM, privkeyPEM []byte, err e
 	return fullchainPEM, privkeyPEM, nil
 }
 
-// Log appends an entry to the internal log ring buffer (max 100 entries) and mirrors it to stdout/journal.
-func (s *Store) Log(level, domain, msg string) {
+// Log appends an entry to the internal log ring buffer (max 100 entries) and mirrors the German text to stdout/journal.
+func (s *Store) Log(level, domain string, msg i18n.Text) {
 	if domain != "" {
-		log.Printf("[%s] (%s) %s", level, domain, msg)
+		log.Printf("[%s] (%s) %s", level, domain, msg.DE)
 	} else {
-		log.Printf("[%s] %s", level, msg)
+		log.Printf("[%s] %s", level, msg.DE)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry := LogEntry{
-		Time:    time.Now().UTC(),
-		Level:   level,
-		Domain:  domain,
-		Message: msg,
+		Time:      time.Now().UTC(),
+		Level:     level,
+		Domain:    domain,
+		Message:   msg.DE,
+		MessageEN: msg.EN,
 	}
 	s.state.Logs = append([]LogEntry{entry}, s.state.Logs...)
 	if len(s.state.Logs) > 100 {

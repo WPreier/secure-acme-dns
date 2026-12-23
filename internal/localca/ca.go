@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 )
 
 // IssueRequest defines parameters for issuing an internal CA-signed or self-signed certificate.
@@ -245,7 +247,7 @@ func buildCert(req IssueRequest, parent *x509.Certificate, parentKey *ecdsa.Priv
 		} else if len(ipStrs) > 0 {
 			cn = ipStrs[0]
 		} else {
-			return IssuedCert{}, fmt.Errorf("common_name, dns_names oder ips muss angegeben werden")
+			return IssuedCert{}, i18n.Errorf("common_name, dns_names oder ips muss angegeben werden", "common_name, dns_names, or ips is required")
 		}
 	}
 	days := req.ValidDays
@@ -371,7 +373,7 @@ func normalizeSANs(cn string, dnsNames, ips []string) ([]string, []net.IP, []str
 		}
 		ip := net.ParseIP(rawIP)
 		if ip == nil {
-			return nil, nil, nil, fmt.Errorf("ungültige IP-Adresse: %q", rawIP)
+			return nil, nil, nil, i18n.Errorf("ungültige IP-Adresse: %q", "invalid IP address: %q", rawIP)
 		}
 		addToken(ip.String())
 	}

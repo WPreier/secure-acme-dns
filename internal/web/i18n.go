@@ -84,12 +84,15 @@ type uiText struct {
 	MsgCANotInit          string
 	MsgCertCreateError    string
 	MsgCertCreatedFmt     string
-	MsgCNAMEAllOKFmt      string
-	MsgCNAMEOneOK         string
-	MsgCNAMEFailPrefix    string
 
 	// Plain-text HTTP errors
 	ErrCrossOrigin        string
+	ErrIPNotAllowed       string
+	ErrProxyHMAC          string
+	ErrLoginRequired      string
+	ErrCAUnavailable      string
+	ErrNoCert             string
+	ErrNoKey              string
 }
 
 var textDE = uiText{
@@ -167,11 +170,14 @@ var textDE = uiText{
 	MsgCANotInit:          "Interne CA nicht initialisiert",
 	MsgCertCreateError:    "Zertifikat konnte nicht erstellt werden: ",
 	MsgCertCreatedFmt:     "Zertifikat für %s wurde erstellt (unten kopierbar).",
-	MsgCNAMEAllOKFmt:      "Alle %d CNAMEs sind korrekt eingerichtet.",
-	MsgCNAMEOneOK:         "CNAME ist korrekt eingerichtet.",
-	MsgCNAMEFailPrefix:    "CNAME-Fehler: ",
 
 	ErrCrossOrigin:        "Anfrage von einer fremden Webseite abgelehnt",
+	ErrIPNotAllowed:       "Zugriff von dieser IP-Adresse nicht erlaubt",
+	ErrProxyHMAC:          "Ungültige Proxy-HMAC-Signatur",
+	ErrLoginRequired:      "Anmeldung erforderlich",
+	ErrCAUnavailable:      "Interne CA nicht verfügbar",
+	ErrNoCert:             "Noch kein Zertifikat vorhanden",
+	ErrNoKey:              "Noch kein Schlüssel vorhanden",
 }
 
 var textEN = uiText{
@@ -249,11 +255,14 @@ var textEN = uiText{
 	MsgCANotInit:          "Internal CA not initialized",
 	MsgCertCreateError:    "Failed to generate certificate: ",
 	MsgCertCreatedFmt:     "Certificate for %s generated (ready to copy below).",
-	MsgCNAMEAllOKFmt:      "All %d CNAMEs are configured correctly.",
-	MsgCNAMEOneOK:         "CNAME is configured correctly.",
-	MsgCNAMEFailPrefix:    "CNAME error: ",
 
 	ErrCrossOrigin:        "Cross-origin request rejected",
+	ErrIPNotAllowed:       "Access from this IP address is not allowed",
+	ErrProxyHMAC:          "Invalid proxy HMAC signature",
+	ErrLoginRequired:      "Login required",
+	ErrCAUnavailable:      "Internal CA unavailable",
+	ErrNoCert:             "No certificate available yet",
+	ErrNoKey:              "No private key available yet",
 }
 
 func resolveLang(w http.ResponseWriter, r *http.Request) uiText {

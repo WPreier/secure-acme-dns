@@ -135,6 +135,10 @@ func TestCheckCNAMEVerifiesAllSANs(t *testing.T) {
 		t.Fatalf("expected message to mention failing SAN, got %q", res.Message)
 	}
 
+	if want := "_acme-challenge.www.ppc.at.: points to ppc-at.acme.brz.co.at. instead of kh.acme.brz.co.at."; !strings.Contains(res.MessageEN, want) {
+		t.Fatalf("English message = %q, want %q", res.MessageEN, want)
+	}
+
 	// 2. Fixing the SAN makes CheckCNAME pass.
 	recordsMu.Lock()
 	records["_acme-challenge.www.ppc.at."] = "kh.acme.brz.co.at."
