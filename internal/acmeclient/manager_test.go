@@ -6,6 +6,7 @@ import (
 	"context"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,6 +79,7 @@ func TestCheckCNAMEVerifiesAllSANs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen udp: %v", err)
 	}
+	var recordsMu sync.Mutex
 	records := map[string]string{
 		"_acme-challenge.ppc.at.":     "kh.acme.brz.co.at.",
 		"_acme-challenge.www.ppc.at.": "ppc-at.acme.brz.co.at.",
@@ -88,7 +90,10 @@ func TestCheckCNAMEVerifiesAllSANs(t *testing.T) {
 		resp.SetReply(r)
 		if len(r.Question) > 0 {
 			q := strings.ToLower(r.Question[0].Name)
-			if target, ok := records[q]; ok {
+			recordsMu.Lock()
+			target, ok := records[q]
+			recordsMu.Unlock()
+			if ok {
 				resp.Answer = append(resp.Answer, &dns.CNAME{
 					Hdr:    dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 60},
 					Target: target,
@@ -131,7 +136,9 @@ func TestCheckCNAMEVerifiesAllSANs(t *testing.T) {
 	}
 
 	// 2. Fixing the SAN makes CheckCNAME pass.
+	recordsMu.Lock()
 	records["_acme-challenge.www.ppc.at."] = "kh.acme.brz.co.at."
+	recordsMu.Unlock()
 	res, err = mgr.CheckCNAME(context.Background(), rec.ID)
 	if err != nil {
 		t.Fatalf("CheckCNAME after fix: %v", err)
