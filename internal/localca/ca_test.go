@@ -119,3 +119,53 @@ func TestOpenRefusesIncompleteCA(t *testing.T) {
 		})
 	}
 }
+
+func TestEnsureServerCertFollowsSANs(t *testing.T) {
+	ca, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ensure := func(ca *CA, dnsNames, ips []string) *x509.Certificate {
+		t.Helper()
+		certPath, _, err := ca.EnsureServerCert(dnsNames, ips)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(certPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := parseCertPEM(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cert
+	}
+
+	first := ensure(ca, []string{"old.example", "localhost"}, []string{"127.0.0.1"})
+	same := ensure(ca, []string{"localhost", "OLD.example."}, []string{"127.0.0.1", "127.0.0.1"})
+	if first.SerialNumber.Cmp(same.SerialNumber) != 0 {
+		t.Fatal("unchanged SANs must reuse the certificate")
+	}
+
+	added := ensure(ca, []string{"old.example", "localhost", "new.example", "192.0.2.7"}, []string{"127.0.0.1"})
+	if err := added.VerifyHostname("new.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := added.VerifyHostname("192.0.2.7"); err != nil {
+		t.Fatal(err)
+	}
+	removed := ensure(ca, []string{"new.example"}, nil)
+	if removed.VerifyHostname("old.example") == nil {
+		t.Fatal("removed SAN is still covered")
+	}
+
+	otherCA, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherCA.dir = ca.dir
+	if err := ensure(otherCA, []string{"new.example"}, nil).CheckSignatureFrom(otherCA.rootCert); err != nil {
+		t.Fatalf("certificate from another CA was reused: %v", err)
+	}
+}
