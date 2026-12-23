@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	secureacmedns "github.com/WPreier/secure-acme-dns"
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/dns01"
@@ -23,7 +24,7 @@ import (
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
 
-var version = "0.0.14"
+var version = secureacmedns.Version()
 
 func main() {
 	cfgPath := flag.String("config", "config.json", "Pfad zur JSON-Konfigurationsdatei")
