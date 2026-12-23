@@ -38,6 +38,20 @@ Alle wesentlichen Änderungen an **secure-acme-dns** werden nach [SemVer 2.0.0](
 Die [Laborsoftware](LAB_VERSION) hat eine eigene Versionsnummer. Die folgenden
 Einträge betreffen die bisherige [Planung und Dokumentation](VERSION).
 
+## [0.1.1] - 2026-12-23
+
+### Sicherheit
+- **Öffentliche Platzhalter gesperrt:** Der Dienst startet nicht mehr, wenn `api_token` oder `ui_pass` noch den Platzhalter aus `config.example.json` enthält. Leere Zugangsdaten bleiben erlaubt, werden beim Start aber als Warnung protokolliert.
+- **Installationsskript:** Erzeugt bei einer Neuinstallation zufällige Werte für `api_token` und `ui_pass`. Bei einem Update mit Platzhaltern bricht es ab, bevor der laufende Dienst gestoppt wird.
+
+### Behoben
+- **Root-CA:** Fehlt nur `ca.crt` oder nur `ca.key`, meldet der Dienst einen Fehler, statt die verbliebene Datei mit einer neuen CA zu überschreiben.
+- **Version:** Das Binary liest seine Version aus `VERSION` und meldet nicht mehr `0.0.14`.
+- **CI:** Data Race im Test `TestCheckCNAMEVerifiesAllSANs` behoben. `make test-race` führt dieselbe Prüfung wie die CI lokal aus.
+
+### Entfernt
+- Abgelöste Planungs- und Labor-Dokumente unter `docs/archiv/`. Sie bleiben in der Git-Historie erhalten.
+
 ## [0.1.0] - 2026-12-21
 
 ### Meilenstein (Minor Release)

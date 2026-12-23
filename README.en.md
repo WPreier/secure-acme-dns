@@ -3,7 +3,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 > **Language / Sprache:** [Deutsch](README.md) · **English**  
-> **Version:** [`0.1.0`](VERSION) · **Concept:** [docs/concept.en.md](docs/concept.en.md) · **Security:** [SECURITY.en.md](SECURITY.en.md) · **Changelog:** [CHANGELOG.en.md](CHANGELOG.en.md) · **License:** [Apache-2.0](LICENSE)
+> **Version:** [`0.1.1`](VERSION) · **Concept:** [docs/concept.en.md](docs/concept.en.md) · **Security:** [SECURITY.en.md](SECURITY.en.md) · **Changelog:** [CHANGELOG.en.md](CHANGELOG.en.md) · **License:** [Apache-2.0](LICENSE)
 
 A lightweight, fully automated **Let’s Encrypt DNS-01 service with an embedded internal Root CA** for internal operation — shipped as **a single Go binary**:
 

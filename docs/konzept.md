@@ -3,7 +3,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 > **Sprache / Language:** **Deutsch** · [English](concept.en.md)  
-> **Stand:** 21.12.2026 · **Version:** `0.1.0` · **Verantwortlich:** Wolfgang Preier  
+> **Stand:** 23.12.2026 · **Version:** `0.1.1` · **Verantwortlich:** Wolfgang Preier  
 > **Status:** Verbindliche aktuelle Architektur- und Betriebsgrundlage. Alle älteren Planungs- und Labor-Dokumente (`0.0.1`–`0.0.9`) sind **abgelöst** und nur noch in der [Git-Historie](https://github.com/WPreier/secure-acme-dns/tree/827d5dd57682a5268c0716fdba7cf5f6d2500ed6/docs/archiv) einsehbar.
 
 ---

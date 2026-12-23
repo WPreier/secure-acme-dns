@@ -11,6 +11,20 @@ License: Apache License, Version 2.0 (see LICENSE)
 
 All notable changes to **secure-acme-dns** are documented following [SemVer 2.0.0](https://semver.org/).
 
+## [0.1.1] - 2026-12-23
+
+### Security
+- **Public placeholders rejected:** The service no longer starts while `api_token` or `ui_pass` still contains the placeholder from `config.example.json`. Empty credentials remain allowed but are logged as a warning at startup.
+- **Install script:** Generates random values for `api_token` and `ui_pass` on a fresh install. When updating a config that still contains placeholders, it aborts before stopping the running service.
+
+### Fixed
+- **Root CA:** If only `ca.crt` or only `ca.key` is missing, the service reports an error instead of overwriting the remaining file with a new CA.
+- **Version:** The binary reads its version from `VERSION` and no longer reports `0.0.14`.
+- **CI:** Fixed a data race in the `TestCheckCNAMEVerifiesAllSANs` test. `make test-race` runs the same check as CI locally.
+
+### Removed
+- Superseded planning and lab documents under `docs/archiv/`. They remain available in the Git history.
+
 ## [0.1.0] - 2026-12-21
 
 ### Milestone (Minor Release)
