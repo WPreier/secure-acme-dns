@@ -3,8 +3,11 @@
 package localca
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/pem"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -81,5 +84,38 @@ func TestInternalCAAndSelfSigned(t *testing.T) {
 	}
 	if !selfCert.SelfSigned || selfCert.CertPEM == "" || selfCert.PrivkeyPEM == "" {
 		t.Fatalf("unexpected self-signed cert: %+v", selfCert)
+	}
+}
+
+func TestOpenRefusesIncompleteCA(t *testing.T) {
+	for missing, remaining := range map[string]string{"ca.crt": "ca.key", "ca.key": "ca.crt"} {
+		t.Run(missing+" missing", func(t *testing.T) {
+			dir := t.TempDir()
+			if _, err := Open(dir); err != nil {
+				t.Fatal(err)
+			}
+			remainingPath := filepath.Join(dir, "ca", remaining)
+			before, err := os.ReadFile(remainingPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(dir, "ca", missing)); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := Open(dir); err == nil {
+				t.Fatal("expected error for incomplete CA")
+			}
+			after, err := os.ReadFile(remainingPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Fatalf("%s was overwritten", remaining)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ca", missing)); !os.IsNotExist(err) {
+				t.Fatalf("%s was recreated: %v", missing, err)
+			}
+		})
 	}
 }

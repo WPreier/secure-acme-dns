@@ -83,6 +83,15 @@ func Open(dataDir string) (*CA, error) {
 		return nil, fmt.Errorf("read ca.key: %w", errK)
 	}
 
+	// Never replace half of an existing CA: a new key would invalidate every issued certificate.
+	if errC == nil || errK == nil {
+		present, missing := certPath, keyPath
+		if errC != nil {
+			present, missing = keyPath, certPath
+		}
+		return nil, fmt.Errorf("interne Root-CA unvollständig: %s fehlt, %s ist vorhanden; fehlende Datei aus dem Backup wiederherstellen (nur für eine neue CA beide Dateien entfernen)", missing, present)
+	}
+
 	// Generate new internal Root CA (valid 10 years).
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
