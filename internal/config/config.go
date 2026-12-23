@@ -18,6 +18,12 @@ const (
 	LetsEncryptProductionURL = "https://acme-v02.api.letsencrypt.org/directory"
 )
 
+// Placeholder credentials from config.example.json. They are public and must never be accepted.
+const (
+	placeholderAPIToken = "BITTE-DURCH-LANGES-ZUFALLSTOKEN-ERSETZEN"
+	placeholderUIPass   = "BITTE-PASSWORT-SETZEN"
+)
+
 // Config holds the runtime configuration for acme-dns-service.
 type Config struct {
 	Zone                string `json:"zone"`
@@ -112,6 +118,12 @@ func (c *Config) NormalizeAndValidate() error {
 	}
 	if c.ACMEEnv != EnvStaging && c.ACMEEnv != EnvProduction {
 		return fmt.Errorf("acme_env must be %q or %q, got %q", EnvStaging, EnvProduction, c.ACMEEnv)
+	}
+	if strings.TrimSpace(c.APIToken) == placeholderAPIToken {
+		return fmt.Errorf("api_token enthält noch den öffentlichen Platzhalter, bitte einen eigenen Zufallswert setzen")
+	}
+	if strings.TrimSpace(c.UIPass) == placeholderUIPass {
+		return fmt.Errorf("ui_pass enthält noch den öffentlichen Platzhalter, bitte ein eigenes Passwort setzen")
 	}
 	if c.RenewBeforeDays <= 0 {
 		c.RenewBeforeDays = 30

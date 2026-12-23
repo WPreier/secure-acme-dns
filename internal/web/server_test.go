@@ -18,6 +18,7 @@ import (
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/dns01"
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 	"github.com/WPreier/secure-acme-dns/internal/localca"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
@@ -199,5 +200,136 @@ func TestProxyHMACAuth(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 with valid proxy HMAC, got %d", rec.Code)
+	}
+}
+
+func newTestServer(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	st, err := store.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := localca.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dnsSrv := dns01.NewServer(cfg.Zone, cfg.NSHost, cfg.NSIP, cfg.SOAEmail)
+	srv, err := NewServer(cfg, st, acmeclient.NewManager(cfg, st, dnsSrv, webhook.NewSender()), ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv.Handler(), st
+}
+
+func TestCrossOriginRequestsAreRejected(t *testing.T) {
+	h, st := newTestServer(t)
+	cases := []struct {
+		name    string
+		method  string
+		path    string
+		headers map[string]string
+		blocked bool
+	}{
+		{"cross-site form", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "cross-site"}, true},
+		{"same-site subdomain", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "same-site"}, true},
+		{"foreign Origin without Sec-Fetch-Site", "POST", "/ui/domains/a-example/delete", map[string]string{"Origin": "http://evil.example"}, true},
+		{"API without token", "POST", "/api/v1/certs", map[string]string{"Sec-Fetch-Site": "cross-site"}, true},
+		{"own form", "POST", "/ui/domains/a-example/delete", map[string]string{"Sec-Fetch-Site": "same-origin"}, false},
+		{"own form over plain HTTP", "POST", "/ui/domains/a-example/delete", map[string]string{"Origin": "http://example.com"}, false},
+		{"API client without browser headers", "DELETE", "/api/v1/certs/a-example", nil, false},
+		{"link from foreign page", "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := st.Get("a-example"); err != nil {
+				if _, err := st.Add(store.DomainRecord{Domain: "a.example"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := httptest.NewRequest(tc.method, tc.path, nil) // Host: example.com
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if blocked := rec.Code == http.StatusForbidden; blocked != tc.blocked {
+				t.Fatalf("code = %d, want blocked = %v", rec.Code, tc.blocked)
+			}
+			_, err := st.Get("a-example")
+			if wantDeleted := !tc.blocked && tc.method != "GET"; (err != nil) != wantDeleted {
+				t.Fatalf("deleted = %v, want %v", err != nil, wantDeleted)
+			}
+		})
+	}
+}
+
+func TestUIShowsMessagesInSelectedLanguage(t *testing.T) {
+	h, st := newTestServer(t)
+	rec, err := st.Add(store.DomainRecord{Domain: "a.example", WebhookURL: "https://a.example/hook"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Update(rec.ID, func(d *store.DomainRecord) {
+		d.SetError(i18n.Text{DE: "Fehler-DE", EN: "error-EN"})
+		d.SetWebhookStatus(time.Now(), i18n.Text{DE: "Webhook-DE", EN: "webhook-EN"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st.Log("INFO", rec.Domain, i18n.Text{DE: "Ereignis-DE", EN: "event-EN"})
+
+	get := func(path, lang string) string {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: "lang", Value: lang})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Body.String()
+	}
+	de := []string{"Fehler-DE", "Webhook-DE", "Ereignis-DE"}
+	en := []string{"error-EN", "webhook-EN", "event-EN"}
+	for lang, want := range map[string][2][]string{"de": {de, en}, "en": {en, de}} {
+		body := get("/", lang)
+		for _, s := range want[0] {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: %q missing", lang, s)
+			}
+		}
+		for _, s := range want[1] {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: unexpected %q", lang, s)
+			}
+		}
+	}
+	if got := get("/ui/domains/a-example/fullchain.pem", "en"); !strings.Contains(got, "No certificate available yet") {
+		t.Errorf("en download error = %q", got)
+	}
+	if got := get("/ui/domains/a-example/fullchain.pem", "de"); !strings.Contains(got, "Noch kein Zertifikat vorhanden") {
+		t.Errorf("de download error = %q", got)
+	}
+}
+
+func TestDownloadDependsOnFilesNotStatus(t *testing.T) {
+	h, st := newTestServer(t)
+	rec, err := st.Add(store.DomainRecord{Domain: "a.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := func() int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/certs/a-example/fullchain.pem", nil))
+		return w.Code
+	}
+	if got := code(); got != http.StatusNotFound {
+		t.Fatalf("without certificate: %d", got)
+	}
+	if err := st.SaveCertFiles(rec.ID, []byte("CERT"), []byte("KEY")); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"valid", "renewing", "error"} {
+		_ = st.Update(rec.ID, func(d *store.DomainRecord) { d.Status = status })
+		if got := code(); got != http.StatusOK {
+			t.Fatalf("status %s: %d", status, got)
+		}
 	}
 }

@@ -14,16 +14,18 @@ import (
 	"syscall"
 	"time"
 
+	secureacmedns "github.com/WPreier/secure-acme-dns"
 	"github.com/WPreier/secure-acme-dns/internal/acmeclient"
 	"github.com/WPreier/secure-acme-dns/internal/config"
 	"github.com/WPreier/secure-acme-dns/internal/dns01"
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 	"github.com/WPreier/secure-acme-dns/internal/localca"
 	"github.com/WPreier/secure-acme-dns/internal/store"
 	"github.com/WPreier/secure-acme-dns/internal/web"
 	"github.com/WPreier/secure-acme-dns/internal/webhook"
 )
 
-var version = "0.0.14"
+var version = secureacmedns.Version()
 
 func main() {
 	cfgPath := flag.String("config", "config.json", "Pfad zur JSON-Konfigurationsdatei")
@@ -39,6 +41,13 @@ func main() {
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		log.Fatalf("Konfiguration laden fehlgeschlagen: %v", err)
+	}
+
+	if cfg.APIToken == "" {
+		log.Printf("WARNUNG: api_token ist leer, die REST-API ist ohne Anmeldung erreichbar")
+	}
+	if cfg.UIUser == "" && cfg.UIPass == "" {
+		log.Printf("WARNUNG: ui_user und ui_pass sind leer, die Webseite ist ohne Anmeldung erreichbar")
 	}
 
 	st, err := store.Open(cfg.DataDir)
@@ -106,7 +115,7 @@ func main() {
 	defer stop()
 
 	mgr.StartScheduler(ctx)
-	st.Log("INFO", "", "acme-dns-service "+version+" gestartet ("+cfg.ACMEEnv+", Zone "+cfg.Zone+")")
+	st.Log("INFO", "", i18n.Sprintf("acme-dns-service %s gestartet (%s, Zone %s)", "acme-dns-service %s started (%s, zone %s)", version, cfg.ACMEEnv, cfg.Zone))
 
 	go func() {
 		if cfg.TLSEnabled {

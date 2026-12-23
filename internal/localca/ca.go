@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -15,9 +16,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/WPreier/secure-acme-dns/internal/i18n"
 )
 
 // IssueRequest defines parameters for issuing an internal CA-signed or self-signed certificate.
@@ -81,6 +85,15 @@ func Open(dataDir string) (*CA, error) {
 	}
 	if errK != nil && !errors.Is(errK, os.ErrNotExist) {
 		return nil, fmt.Errorf("read ca.key: %w", errK)
+	}
+
+	// Never replace half of an existing CA: a new key would invalidate every issued certificate.
+	if errC == nil || errK == nil {
+		present, missing := certPath, keyPath
+		if errC != nil {
+			present, missing = keyPath, certPath
+		}
+		return nil, fmt.Errorf("interne Root-CA unvollständig: %s fehlt, %s ist vorhanden; fehlende Datei aus dem Backup wiederherstellen (nur für eine neue CA beide Dateien entfernen)", missing, present)
 	}
 
 	// Generate new internal Root CA (valid 10 years).
@@ -167,21 +180,14 @@ func (c *CA) EnsureServerCert(dnsNames, ips []string) (certPath, keyPath string,
 	certPath = filepath.Join(c.dir, "server.crt")
 	keyPath = filepath.Join(c.dir, "server.key")
 
-	// Reuse existing certificate if still valid for > 30 days.
-	if existingPEM, err := os.ReadFile(certPath); err == nil {
-		if _, errK := os.Stat(keyPath); errK == nil {
-			if cert, errP := parseCertPEM(existingPEM); errP == nil {
-				if time.Until(cert.NotAfter) > 30*24*time.Hour {
-					return certPath, keyPath, nil
-				}
-			}
-		}
-	}
-
 	cn := "acme-dns-service"
 	if len(dnsNames) > 0 {
 		cn = dnsNames[0]
 	}
+	if c.serverCertReusable(certPath, keyPath, cn, dnsNames, ips) {
+		return certPath, keyPath, nil
+	}
+
 	issued, err := c.Issue(IssueRequest{
 		CommonName: cn,
 		DNSNames:   dnsNames,
@@ -200,6 +206,35 @@ func (c *CA) EnsureServerCert(dnsNames, ips []string) (certPath, keyPath string,
 	return certPath, keyPath, nil
 }
 
+// serverCertReusable reports whether the stored server certificate is valid for > 30 days,
+// signed by the current Root CA, and covers exactly the requested names and IPs.
+func (c *CA) serverCertReusable(certPath, keyPath, cn string, dnsNames, ips []string) bool {
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		return false
+	}
+	cert, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil || time.Until(cert.NotAfter) <= 30*24*time.Hour || cert.CheckSignatureFrom(c.rootCert) != nil {
+		return false
+	}
+	wantDNS, _, wantIPs, err := normalizeSANs(cn, dnsNames, ips)
+	if err != nil {
+		return false
+	}
+	haveIPs := make([]string, 0, len(cert.IPAddresses))
+	for _, ip := range cert.IPAddresses {
+		haveIPs = append(haveIPs, ip.String())
+	}
+	return sameElements(cert.DNSNames, wantDNS) && sameElements(haveIPs, wantIPs)
+}
+
+func sameElements(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
+
 func buildCert(req IssueRequest, parent *x509.Certificate, parentKey *ecdsa.PrivateKey, caPEM []byte, selfSigned bool) (IssuedCert, error) {
 	dnsList, ipList, ipStrs, err := normalizeSANs(req.CommonName, req.DNSNames, req.IPs)
 	if err != nil {
@@ -212,7 +247,7 @@ func buildCert(req IssueRequest, parent *x509.Certificate, parentKey *ecdsa.Priv
 		} else if len(ipStrs) > 0 {
 			cn = ipStrs[0]
 		} else {
-			return IssuedCert{}, fmt.Errorf("common_name, dns_names oder ips muss angegeben werden")
+			return IssuedCert{}, i18n.Errorf("common_name, dns_names oder ips muss angegeben werden", "common_name, dns_names, or ips is required")
 		}
 	}
 	days := req.ValidDays
@@ -338,7 +373,7 @@ func normalizeSANs(cn string, dnsNames, ips []string) ([]string, []net.IP, []str
 		}
 		ip := net.ParseIP(rawIP)
 		if ip == nil {
-			return nil, nil, nil, fmt.Errorf("ungültige IP-Adresse: %q", rawIP)
+			return nil, nil, nil, i18n.Errorf("ungültige IP-Adresse: %q", "invalid IP address: %q", rawIP)
 		}
 		addToken(ip.String())
 	}

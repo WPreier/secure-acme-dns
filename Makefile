@@ -1,6 +1,6 @@
 BINARY := acme-dns-service
 
-.PHONY: build build-linux test clean
+.PHONY: build build-linux test test-race clean
 
 build:
 	CGO_ENABLED=0 go build -o bin/$(BINARY) ./cmd/acme-dns-service
@@ -10,6 +10,10 @@ build-linux:
 
 test:
 	CGO_ENABLED=0 go test -v ./...
+
+# Same check as CI; needs a C compiler.
+test-race:
+	CGO_ENABLED=1 go test -race ./...
 
 clean:
 	rm -rf bin

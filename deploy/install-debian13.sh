@@ -9,6 +9,22 @@ if [[ ! -f "$BIN_SRC" ]]; then
   exit 1
 fi
 
+CONFIG=/etc/acme-dns-service/config.json
+PLACEHOLDER_TOKEN="BITTE-DURCH-LANGES-ZUFALLSTOKEN-ERSETZEN"
+PLACEHOLDER_PASS="BITTE-PASSWORT-SETZEN"
+
+# Vor dem Stoppen prüfen, damit ein laufender Dienst bei einem Abbruch weiterläuft.
+if sudo test -f "$CONFIG" && sudo grep -qF -e "$PLACEHOLDER_TOKEN" -e "$PLACEHOLDER_PASS" "$CONFIG"; then
+  echo "Fehler: $CONFIG enthält noch öffentliche Platzhalter für api_token oder ui_pass." >&2
+  echo "Bitte eigene Zufallswerte setzen (z. B. mit 'openssl rand -hex 32'), bei Pull-Clients" >&2
+  echo "das neue API-Token nachtragen und das Skript erneut starten. Es wurde nichts geändert." >&2
+  exit 1
+fi
+
+random_hex() {
+  od -An -N32 -tx1 /dev/urandom | tr -d ' \n'
+}
+
 if ! id -u acmedns >/dev/null 2>&1; then
   sudo useradd --system --no-create-home --shell /usr/sbin/nologin acmedns
 fi
@@ -17,13 +33,16 @@ sudo mkdir -p /etc/acme-dns-service /var/lib/acme-dns-service
 sudo chown acmedns:acmedns /var/lib/acme-dns-service
 sudo chmod 0700 /var/lib/acme-dns-service
 
-if [[ ! -f /etc/acme-dns-service/config.json ]]; then
-  sudo cp config.example.json /etc/acme-dns-service/config.json
-  sudo chown root:acmedns /etc/acme-dns-service/config.json
-  sudo chmod 0640 /etc/acme-dns-service/config.json
-  echo "Neu angelegt: /etc/acme-dns-service/config.json (bitte noch anpassen!)"
+if ! sudo test -f "$CONFIG"; then
+  sudo install -m 0640 -o root -g acmedns /dev/null "$CONFIG"
+  # Über stdin, damit die Zufallswerte nicht in der Prozessliste stehen.
+  printf 's/%s/%s/\ns/%s/%s/\n' \
+    "$PLACEHOLDER_TOKEN" "$(random_hex)" "$PLACEHOLDER_PASS" "$(random_hex)" \
+    | sed -f /dev/stdin config.example.json | sudo tee "$CONFIG" >/dev/null
+  echo "Neu angelegt: $CONFIG (bitte noch anpassen!)"
+  echo "api_token und ui_pass wurden zufällig erzeugt, Anzeige mit: sudo cat $CONFIG"
 else
-  echo "Vorhandene Konfiguration behalten: /etc/acme-dns-service/config.json"
+  echo "Vorhandene Konfiguration behalten: $CONFIG"
 fi
 
 sudo systemctl stop acme-dns-service 2>/dev/null || true

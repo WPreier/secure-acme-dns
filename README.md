@@ -3,7 +3,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 > **Sprache / Language:** **Deutsch** · [English](README.en.md)  
-> **Version:** [`0.1.0`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Sicherheit:** [SECURITY.md](SECURITY.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Lizenz:** [Apache-2.0](LICENSE)
+> **Version:** [`0.1.1`](VERSION) · **Konzept:** [docs/konzept.md](docs/konzept.md) · **Sicherheit:** [SECURITY.md](SECURITY.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Lizenz:** [Apache-2.0](LICENSE)
 
 Ein schlanker, vollautomatischer **Let’s-Encrypt DNS-01 Dienst mit eingebauter interner Root-CA** für den internen Betrieb – bestehend aus **einem einzigen Go-Binary**:
 
@@ -32,9 +32,9 @@ GOTOOLCHAIN=auto make build-linux
 bash deploy/install-debian13.sh
 ```
 
-*(Legt Benutzer `acmedns`, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service` und die systemd-Unit an, überschreibt eine bestehende `config.json` nicht und startet den Dienst direkt.)*
+*(Legt Benutzer `acmedns`, `/etc/acme-dns-service/config.json`, `/var/lib/acme-dns-service` und die systemd-Unit an, erzeugt bei einer Neuinstallation zufällige Werte für `api_token` und `ui_pass`, überschreibt eine bestehende `config.json` nicht und startet den Dienst direkt. Enthält eine bestehende `config.json` noch die Platzhalter aus `config.example.json`, bricht das Skript ab, bevor es etwas ändert. Auch der Dienst selbst startet mit diesen Platzhaltern nicht.)*
 
-Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `dns_listen`, `api_token`, `ui_user`, `ui_pass`, optional `tls_enabled`/`tls_require_client_cert`/`allowed_cidrs`) und danach `sudo systemctl restart acme-dns-service` ausführen.  
+Jetzt `/etc/acme-dns-service/config.json` anpassen (`zone`, `ns_host`, `ns_ip`, `dns_listen`, `api_token`, `ui_user`, `ui_pass`, optional `tls_enabled`/`tls_require_client_cert`/`allowed_cidrs`) und danach `sudo systemctl restart acme-dns-service` ausführen. Geänderte `tls_sans`, `ns_host` oder `ns_ip` übernimmt das automatische Serverzertifikat (`tls_auto`) bei diesem Neustart.  
 Zum ersten Test `"acme_env": "staging"` stehen lassen – danach auf `"production"` umstellen.
 
 ### 3. Systemd-Status & Live-Protokoll prüfen
@@ -114,7 +114,7 @@ Nach jeder Erneuerung sendet der Dienst einen HTTP-`POST` an deine `webhook_url`
 
 Wenn ein Reverse Proxy wie **SeDat** (z. B. auf `kmbhelp`) das Zertifikat per Pull-Skript (`/usr/local/sbin/sync-sedat-cert.sh`) über `/api/v1/certs/{id}/fullchain.pem` und `/privkey.pem` abholt:
 
-> **Wichtig (`HTTP 404` vermeiden):** `CERT_ID` in `/etc/sedat/acme-sync.env` muss exakt der **ID (Slug)** des Eintrags im Dashboard entsprechen (z. B. `sedat-ppc-at` statt `ppc-at`, wenn die Hauptdomain geändert oder neu angelegt wurde). Außerdem gibt der Endpunkt `404` zurück, solange der Status noch nicht `valid` ist.
+> **Wichtig (`HTTP 404` vermeiden):** `CERT_ID` in `/etc/sedat/acme-sync.env` muss exakt der **ID (Slug)** des Eintrags im Dashboard entsprechen (z. B. `sedat-ppc-at` statt `ppc-at`, wenn die Hauptdomain geändert oder neu angelegt wurde). Außerdem gibt der Endpunkt `404` zurück, solange für den Eintrag noch nie ein Zertifikat ausgestellt wurde. Danach liefert er unabhängig vom Status (auch bei `renewing` oder `error`) immer das zuletzt ausgestellte Zertifikat, selbst wenn es abgelaufen ist. Pull-Clients sollten deshalb das Ablaufdatum prüfen.
 
 Alle vorhandenen `id`-Werte und deren Status lassen sich jederzeit per API abfragen:
 ```bash

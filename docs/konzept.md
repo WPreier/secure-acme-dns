@@ -3,8 +3,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 > **Sprache / Language:** **Deutsch** · [English](concept.en.md)  
-> **Stand:** 21.12.2026 · **Version:** `0.1.0` · **Verantwortlich:** Wolfgang Preier  
-> **Status:** Verbindliche aktuelle Architektur- und Betriebsgrundlage. Alle älteren Planungs- und Labor-Dokumente (`0.0.1`–`0.0.9`) liegen in [docs/archiv/](archiv/README.md) und sind **abgelöst**.
+> **Stand:** 23.12.2026 · **Version:** `0.1.1` · **Verantwortlich:** Wolfgang Preier  
+> **Status:** Verbindliche aktuelle Architektur- und Betriebsgrundlage. Alle älteren Planungs- und Labor-Dokumente (`0.0.1`–`0.0.9`) sind **abgelöst** und nur noch in der [Git-Historie](https://github.com/WPreier/secure-acme-dns/tree/827d5dd57682a5268c0716fdba7cf5f6d2500ed6/docs/archiv) einsehbar.
 
 ---
 
@@ -58,7 +58,7 @@ Der gesamte Dienst läuft als **ein einziges statisches Go-Binary** (`cmd/acme-d
 3. **Zugriffsschutz:**
    - Transport: TLS 1.3 + optionales mTLS (Client-Zertifikat aus interner Root-CA)
    - Netz: `allowed_cidrs` + optionales Proxy-HMAC (`X-Proxy-Time` + `X-Proxy-Signature`)
-   - Web-UI: HTTP Basic Auth (`ui_user` / `ui_pass`)
+   - Web-UI: HTTP Basic Auth (`ui_user` / `ui_pass`), schreibende Anfragen fremder Webseiten werden abgelehnt (CSRF-Schutz)
    - REST-API: `Authorization: Bearer <api_token>`
    - Ausgehende Webhooks: `X-Signature-256: sha256=<HMAC-SHA256>` (`webhook_secret`)
 4. **Systemd-Härtung:** Eigener unprivilegierter Benutzer `acmedns`, `AmbientCapabilities=CAP_NET_BIND_SERVICE` für Port 53, `ProtectSystem=strict`, `NoNewPrivileges=yes`, Schreibzugriff nur auf `/var/lib/acme-dns-service`.
@@ -71,4 +71,4 @@ Der gesamte Dienst läuft als **ein einziges statisches Go-Binary** (`cmd/acme-d
 2. **Installation:** Binary, `config.json` (zuerst `"acme_env": "staging"`) und `acme-dns-service.service` einrichten (siehe [README.md](../README.md)).
 3. **Staging-Test:** Erste Testdomain im Web-UI anlegen, angezeigte `_acme-challenge`-CNAMEs setzen, **„CNAME prüfen“** → **„Erneuern“** → ggf. Webhook testen.
 4. **Produktivschaltung:** In `config.json` auf `"acme_env": "production"` umstellen, Dienst neu starten, Zertifikat neu ausstellen. Ab dann übernimmt der 6-Stunden-Scheduler die automatische Erneuerung.
-5. **SeDat-Sync (`CERT_ID`):** Bei Pull-Clients wie `sync-sedat-cert.sh` (`/etc/sedat/acme-sync.env`) muss `CERT_ID` immer exakt zur `id` (Slug der Hauptdomain, abrufbar über Dashboard oder `GET /api/v1/certs`) passen – bei Abweichung oder solange der Status nicht `valid` ist, liefert der Download-Endpunkt `HTTP 404`. `deploy/install-debian13.sh` gibt bei jedem Update eine entsprechende Erinnerung aus.
+5. **SeDat-Sync (`CERT_ID`):** Bei Pull-Clients wie `sync-sedat-cert.sh` (`/etc/sedat/acme-sync.env`) muss `CERT_ID` immer exakt zur `id` (Slug der Hauptdomain, abrufbar über Dashboard oder `GET /api/v1/certs`) passen – bei Abweichung oder solange noch nie ein Zertifikat ausgestellt wurde, liefert der Download-Endpunkt `HTTP 404`. Ein vorhandenes Zertifikat liefert er unabhängig vom Status. `deploy/install-debian13.sh` gibt bei jedem Update eine entsprechende Erinnerung aus.
